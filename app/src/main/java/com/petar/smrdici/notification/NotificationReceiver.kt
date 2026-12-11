@@ -17,18 +17,30 @@ class NotificationReceiver : BroadcastReceiver() {
     companion object {
         private const val TAG = "NotificationReceiver"
         private const val NOTIFICATION_TYPE_DAILY_SUMMARY = "DAILY_SUMMARY"
-
     }
-    
+
     override fun onReceive(context: Context, intent: Intent) {
         val notificationType = intent.getStringExtra("NOTIFICATION_TYPE")
         val currentTime = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-        
+
         Log.d(TAG, "Received broadcast for notification at $currentTime, type: $notificationType")
-        
+
+        // Провера да ли је корисник улогован (CWE-613)
+        val userId = SmrdiciApplication.getInstance().getCurrentUserId()
+        if (userId.isEmpty()) {
+            Log.d(TAG, "Ignoring notification broadcast: user is signed out")
+            return
+        }
+
+        // Провера да ли су обавештења укључена (CWE-359)
+        if (!SmrdiciApplication.getNotificationManager().notificationsEnabled) {
+            Log.d(TAG, "Ignoring notification broadcast: notifications are disabled")
+            return
+        }
+
         // Create a coroutine scope
         val scope = CoroutineScope(Dispatchers.Default)
-        
+
         when (notificationType) {
             NOTIFICATION_TYPE_DAILY_SUMMARY -> {
                 // Use goAsync to keep the process alive for async operations
@@ -87,7 +99,6 @@ class NotificationReceiver : BroadcastReceiver() {
                 "Данашњи догађаји:\n$eventsList$suffix"
             }
 
-            // Prikazujemo samo poruku sa događajima (BEZ prognoze)
             val notificationService = NotificationService(context)
             notificationService.showDailyMorningNotification(title, message)
 
@@ -101,21 +112,21 @@ class NotificationReceiver : BroadcastReceiver() {
             NotificationManager(context).scheduleNextDailyAlarm()
         }
     }
-    
+
     private fun handleEventNotification(context: Context, intent: Intent) {
         val eventId = intent.getStringExtra("EVENT_ID")
         val title = intent.getStringExtra("EVENT_TITLE")
         val message = intent.getStringExtra("EVENT_MESSAGE")
         val assignee = intent.getStringExtra("EVENT_ASSIGNEE") ?: EventAssignee.EVERYONE.name
-        
+
         if (eventId == null || title == null || message == null) {
             Log.e(TAG, "Missing required data in event notification intent: eventId=$eventId, title=$title")
             return
         }
-        
+
         Log.d(TAG, "Showing notification for event: $title, assignee: $assignee")
-        
+
         val notificationService = NotificationService(context)
         notificationService.showEventNotification(eventId, title, message, assignee)
     }
-} 
+}
