@@ -14,6 +14,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
+import com.petar.smrdici.notification.FCMService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -209,22 +210,34 @@ class AuthViewModel : ViewModel() {
         }
     }
 
-    fun signOut() {
+    fun signOut(context: Context? = null) {
         Log.d(tag, "Почетак одјављивања...")
+
+        val userId = auth.currentUser?.uid
 
         // Прво постављамо стање на NotAuthenticated да обезбедимо да UI реагује
         _authState.value = AuthState.NotAuthenticated
         Log.d(tag, "Стање промењено на NotAuthenticated одмах")
 
-        viewModelScope.launch {
-            // Одјављујемо се из Firebase
-            signOutFromProvider({ auth.signOut() }, "Firebase")
+        // Откажи све заказане WorkManager задатке (ако је прослеђен context)
+        context?.let {
+            androidx.work.WorkManager.getInstance(it).cancelAllWork()
+            // Ако у NotificationHelper-у имаш метод за отказивање свих аларма:
+            // com.petar.smrdici.notification.NotificationHelper.getInstance(it).cancelAllScheduledNotifications()
+        }
 
-            // Одјављујемо се из OneTap-а
-            if (::oneTapClient.isInitialized) {
-                signOutFromProvider({ oneTapClient.signOut() }, "OneTapClient")
-            } else {
-                Log.d(tag, "OneTapClient није иницијализован")
+        // Бришемо FCM токен из Firestore-а и са уређаја, па тек онда одјављујемо Firebase
+        FCMService.clearToken(userId) {
+            viewModelScope.launch {
+                // Одјављујемо се из Firebase
+                signOutFromProvider({ auth.signOut() }, "Firebase")
+
+                // Одјављујемо се из OneTap-а
+                if (::oneTapClient.isInitialized) {
+                    signOutFromProvider({ oneTapClient.signOut() }, "OneTapClient")
+                } else {
+                    Log.d(tag, "OneTapClient није иницијализован")
+                }
             }
         }
     }

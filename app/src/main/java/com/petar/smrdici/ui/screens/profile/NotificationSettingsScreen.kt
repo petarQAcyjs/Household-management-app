@@ -1,4 +1,3 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
 package com.petar.smrdici.ui.screens.profile
 
 import android.Manifest
@@ -37,7 +36,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -176,8 +174,12 @@ fun NotificationSettingsScreen(
                             notificationsEnabled = checked
                             notificationManager.notificationsEnabled = checked
 
-                            // If notifications are disabled, show a message
+                            // If notifications are disabled, cancel scheduled jobs and show a message
                             if (!checked) {
+                                WorkManager.getInstance(context).cancelAllWork()
+                                // Откоментирај линију испод када додаш метод у NotificationHelper:
+                                // com.petar.smrdici.notification.NotificationHelper.getInstance(context).cancelAllScheduledNotifications()
+
                                 coroutineScope.launch {
                                     snackbarHostState.showSnackbar(
                                         message = "Обавештења су искључена"
@@ -312,7 +314,6 @@ fun NotificationSettingsScreen(
                         enabled = notificationsEnabled && notificationPermissionGranted
                     )
 
-
                     Spacer(modifier = Modifier.height(16.dp))
 
                     // Notification style settings
@@ -381,6 +382,10 @@ fun NotificationSettingsScreen(
                             dynamicTimingEnabled = notificationManager.dynamicTimingEnabled
                             smartGroupingEnabled = notificationManager.smartGroupingEnabled
 
+                            if (!notificationsEnabled) {
+                                WorkManager.getInstance(context).cancelAllWork()
+                            }
+
                             coroutineScope.launch {
                                 snackbarHostState.showSnackbar(
                                     message = "Подешавања враћена на подразумеване вредности"
@@ -402,6 +407,15 @@ fun NotificationSettingsScreen(
                     // Add a button to test FCM notifications directly
                     Button(
                         onClick = {
+                            if (!notificationsEnabled || !notificationManager.notificationsEnabled) {
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        message = "Обавештења су искључена. Укључите их пре тестирања."
+                                    )
+                                }
+                                return@Button
+                            }
+
                             // Create a test event for today at the current time + 1 minute
                             val calendar = Calendar.getInstance().apply {
                                 add(Calendar.MINUTE, 1) // 1 minute from now
@@ -459,6 +473,7 @@ fun NotificationSettingsScreen(
                                 )
                             }
                         },
+                        enabled = notificationsEnabled && notificationPermissionGranted,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 8.dp),

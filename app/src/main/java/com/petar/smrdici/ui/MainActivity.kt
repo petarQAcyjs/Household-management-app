@@ -18,7 +18,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.rememberNavController
-import com.google.firebase.auth.FirebaseAuth
 import com.petar.smrdici.SmrdiciApplication
 import com.petar.smrdici.notification.NotificationManager
 import com.petar.smrdici.ui.navigation.NavGraph
@@ -28,9 +27,9 @@ import com.petar.smrdici.ui.theme.ThemeViewModel
 import com.petar.smrdici.ui.theme.ThemeViewModelFactory
 
 class MainActivity : ComponentActivity() {
-    
+
     private lateinit var notificationManager: NotificationManager
-    
+
     // Permission request launcher
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -43,46 +42,41 @@ class MainActivity : ComponentActivity() {
             notificationManager.notificationsEnabled = false
         }
     }
-    
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        
+
         // Configure window to handle system bars properly
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        
+
         // Искључујемо потенцијално упозорење за неважећи ресурс ID
         handleInvalidResourceId()
-        
+
         // Get NotificationManager instance
         notificationManager = SmrdiciApplication.getNotificationManager()
-        
+
         // Request notification permission if needed
         requestNotificationPermission()
-        
+
         setContent {
             val themeViewModel: ThemeViewModel = viewModel(factory = ThemeViewModelFactory(this))
             val themeMode by themeViewModel.themeMode.collectAsState()
-            
+
             SmrdiciTheme(themeMode = themeMode) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
                     val navController = rememberNavController()
-                    val startDestination = if (FirebaseAuth.getInstance().currentUser != null) {
-                        Screen.Home.route
-                    } else {
-                        Screen.Login.route
-                    }
                     NavGraph(
                         navController = navController,
-                        startDestination = startDestination
+                        startDestination = Screen.Login.route
                     )
                 }
             }
         }
     }
-    
+
     /**
      * Спречава грешке са невалидним Resource ID-ом (0x00000000)
      * које могу да се појаве у логовима
@@ -92,14 +86,14 @@ class MainActivity : ComponentActivity() {
             // Употребљавамо новији API уместо застареле методе updateConfiguration
             val resources = resources
             val configuration = resources.configuration
-            
+
             // Креирамо нови контекст са истом конфигурацијом
             // Ово је нови начин освежавања ресурса
             createConfigurationContext(configuration)
-            
+
             // Ово је алтернативни приступ који би такође радио
             // resources.getResourceName(0) // Форсирамо валидацију кеширања ресурса
-            
+
             // Још једна опција је да приступимо ресурсима кроз нови контекст
             // val newContext = createConfigurationContext(configuration)
             // val newResources = newContext.resources
@@ -109,7 +103,7 @@ class MainActivity : ComponentActivity() {
             Log.e("MainActivity", "Грешка у функцији handleInvalidResourceId", e)
         }
     }
-    
+
     private fun requestNotificationPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             when {
@@ -135,4 +129,4 @@ class MainActivity : ComponentActivity() {
             notificationManager.notificationsEnabled = true
         }
     }
-} 
+}

@@ -7,6 +7,7 @@ import android.media.RingtoneManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.petar.smrdici.R
@@ -20,10 +21,49 @@ class FCMService : FirebaseMessagingService() {
         private const val TAG = "FCMService"
         private const val FCM_NOTIFICATION_ID = 3000
         private val random = Random()
+
+        /**
+         * Брише FCM токен из Firestore-а и поништава га локално при одјави корисника.
+         */
+        fun clearToken(userId: String?, onComplete: (() -> Unit)? = null) {
+            if (!userId.isNullOrEmpty()) {
+                FirebaseFirestore.getInstance()
+                    .collection("user_tokens")
+                    .document(userId)
+                    .delete()
+                    .addOnSuccessListener {
+                        Log.d(TAG, "FCM token removed from Firestore for user $userId")
+                    }
+                    .addOnFailureListener { e ->
+                        Log.e(TAG, "Failed to remove FCM token from Firestore", e)
+                    }
+            }
+
+            FirebaseMessaging.getInstance().deleteToken()
+                .addOnCompleteListener { task ->
+                    if (task.isSuccessful) {
+                        Log.d(TAG, "Local FCM token deleted")
+                    } else {
+                        Log.e(TAG, "Failed to delete local FCM token", task.exception)
+                    }
+                    onComplete?.invoke()
+                }
+        }
     }
 
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
         Log.d(TAG, "FCM Message received from: ${remoteMessage.from}")
+
+        val userId = SmrdiciApplication.getInstance().getCurrentUserId()
+        if (userId.isEmpty()) {
+            Log.d(TAG, "Ignoring FCM message: user is signed out")
+            return
+        }
+
+        if (!SmrdiciApplication.getNotificationManager().notificationsEnabled) {
+            Log.d(TAG, "Ignoring FCM message: notifications are disabled")
+            return
+        }
 
         remoteMessage.notification?.let { notification ->
             Log.d(TAG, "FCM Notification Message: ${notification.title} / ${notification.body}")
@@ -92,7 +132,6 @@ class FCMService : FirebaseMessagingService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        // Zamenjen ic_notification_png sa R.drawable.ic_notification (ili standardnim android resursom ako nema tvoje slike)
         val builder = NotificationCompat.Builder(this, NotificationService.CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(message)
