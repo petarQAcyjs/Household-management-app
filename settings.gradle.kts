@@ -11,7 +11,7 @@ pluginManagement {
         gradlePluginPortal()
     }
     plugins {
-        id("com.google.gms.google-services") version "4.4.2"
+        id("com.google.gms.google-services") version "4.6.0"
     }
 }
 

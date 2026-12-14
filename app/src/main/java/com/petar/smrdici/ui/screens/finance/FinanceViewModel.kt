@@ -5,19 +5,26 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.petar.smrdici.data.model.Account
+import com.petar.smrdici.data.model.CategoryIcons
+import com.petar.smrdici.data.model.CategoryManager
 import com.petar.smrdici.data.model.Expense
 import com.petar.smrdici.data.model.ExpenseCategory
 import com.petar.smrdici.data.model.Income
+import com.petar.smrdici.data.model.IncomeCategory
 import com.petar.smrdici.data.repository.AccountRepository
 import com.petar.smrdici.data.repository.SettingsRepository
 import com.petar.smrdici.data.repository.TransactionRepository
 import com.petar.smrdici.ui.screens.settings.Period
 import com.petar.smrdici.util.CurrencyConverter
+import com.petar.smrdici.utils.AppGlobals
 import com.petar.smrdici.utils.LogUtils
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.threeten.bp.LocalDate
@@ -25,7 +32,6 @@ import org.threeten.bp.YearMonth
 import org.threeten.bp.format.DateTimeFormatter
 import org.threeten.bp.temporal.ChronoUnit
 import java.util.Locale
-import kotlin.math.abs
 
 enum class SortOption {
     DATE_NEWEST,
@@ -170,37 +176,31 @@ class FinanceViewModel(private val settingsRepository: SettingsRepository) : Vie
 
     private val transactionRepository: TransactionRepository by lazy { TransactionRepository.getInstance() }
     private val accountRepository: AccountRepository by lazy { AccountRepository.getInstance() }
+    private val categoryManager: CategoryManager? by lazy {
+        AppGlobals.getAppContext()?.let { CategoryManager.getInstance(it) }
+    }
 
     private var hasInitialLoad = false
-
-    private val categoryColors = listOf(
-        Color(0xFFFF5252), Color(0xFFFF9800), Color(0xFFFFEB3B),
-        Color(0xFF4CAF50), Color(0xFF2196F3), Color(0xFF673AB7),
-        Color(0xFFE91E63), Color(0xFF009688), Color(0xFF795548),
-        Color(0xFF607D8B), Color(0xFFFFA000), Color(0xFF00BCD4),
-        Color(0xFF3F51B5)
-    )
-
-    private val categoryIconMapping = mapOf(
-        "GROCERIES" to "LocalGroceryStore", "UTILITIES" to "Receipt", "RENT" to "Home",
-        "TRANSPORTATION" to "DirectionsCar", "ENTERTAINMENT" to "SportsEsports",
-        "HEALTH" to "LocalHospital", "EDUCATION" to "School", "CLOTHING" to "Checkroom",
-        "TRAVEL" to "Flight", "FOOD" to "Restaurant", "COFFEE" to "LocalCafe",
-        "ALCOHOL" to "LocalBar", "CIGARETTES" to "SmokingRooms", "GIFTS" to "CardGiftcard",
-        "SUBSCRIPTIONS" to "Subscriptions", "ELECTRONICS" to "Devices", "HOME" to "Home",
-        "BEAUTY" to "Face", "PETS" to "Pets", "SPORTS" to "FitnessCenter",
-        "INVESTMENTS" to "TrendingUp", "DEBT" to "CreditCard", "INSURANCE" to "Security",
-        "TAXES" to "Receipt", "CHARITY" to "Favorite", "BUSINESS" to "BusinessCenter",
-        "CHILDREN" to "ChildCare", "PERSONAL_CARE" to "Face", "SHOPPING" to "ShoppingCart",
-        "MAINTENANCE" to "Handyman", "SERVICES" to "Receipt", "SAVINGS" to "Savings",
-        "LOAN" to "CreditCard", "RAMPA" to "DirectionsCar", "PARKING" to "DirectionsCar",
-        "OTHER" to "Receipt"
-    )
+    private var refreshJob: Job? = null
 
     init {
         initializeState()
         refreshData(silent = false)
         loadAccounts()
+        observeCategoryUpdates()
+    }
+
+    private fun observeCategoryUpdates() {
+        val manager = categoryManager ?: return
+        viewModelScope.launch {
+            manager.categoriesVersion
+                .drop(1)
+                .collect {
+                    if (hasInitialLoad) {
+                        refreshData(silent = true)
+                    }
+                }
+        }
     }
 
     fun refreshOnResume() {
@@ -397,11 +397,15 @@ class FinanceViewModel(private val settingsRepository: SettingsRepository) : Vie
     }
 
     private fun refreshData(silent: Boolean = false) {
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             try {
                 if (!silent) {
                     _state.value = _state.value.copy(isLoading = true, error = null)
                 }
+
+                // Sinhronizujemo kategorije, ikonice i boje sa Firestore-a pre mapiranja
+                categoryManager?.ensureCategoriesSynced()
 
                 val startDate = _state.value.selectedTimePeriod.calculateStartDate().toString() // "YYYY-MM-DD"
                 val endDate = _state.value.selectedTimePeriod.calculateEndDate().toString()     // "YYYY-MM-DD"
@@ -429,16 +433,15 @@ class FinanceViewModel(private val settingsRepository: SettingsRepository) : Vie
 
                     // Unapred dohvatamo ikonice i boje na pozadinskoj niti (Background Thread)
                     val uiTransactions = withContext(Dispatchers.Default) {
-                        val context = com.petar.smrdici.utils.AppGlobals.getAppContext()
-                        val categoryManager = context?.let { com.petar.smrdici.data.model.CategoryManager.getInstance(it) }
-
                         filteredTransactions.map { transaction ->
                             val isExpense = transaction is Expense
                             val categoryName = if (transaction is Expense) transaction.category else (transaction as Income).category
 
                             val savedColorLong = categoryManager?.getCategoryColor(categoryName, isExpense)
-                            val savedColor = savedColorLong?.let { Color(it) }
+                                ?: CategoryIcons.getDefaultCategoryColorValue(categoryName, isExpense)
+                            val savedColor = Color(savedColorLong)
                             val savedIconName = categoryManager?.getCategoryIcon(categoryName, isExpense)
+                                ?: CategoryIcons.getDefaultIconName(categoryName, isExpense)
 
                             when (transaction) {
                                 is Income -> IncomeTransaction(transaction, savedColor, savedIconName)
@@ -450,6 +453,8 @@ class FinanceViewModel(private val settingsRepository: SettingsRepository) : Vie
                     hasInitialLoad = true
                     updateTransactionsState(uiTransactions)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 LogUtils.e("FinanceViewModel", "Error refreshing data", e, category = "finance")
                 _state.value = _state.value.copy(error = e.message, isLoading = false)
@@ -554,8 +559,6 @@ class FinanceViewModel(private val settingsRepository: SettingsRepository) : Vie
         if (transactions.isEmpty()) return emptyList()
 
         // 1. Pristupamo CategoryManager-u
-        val context = com.petar.smrdici.utils.AppGlobals.getAppContext()
-        val categoryManager = context?.let { com.petar.smrdici.data.model.CategoryManager.getInstance(it) }
         val isExpense = _state.value.selectedTransactionType is TransactionType.Expense
 
         val categoryGroups = transactions.groupBy { transaction ->
@@ -576,19 +579,18 @@ class FinanceViewModel(private val settingsRepository: SettingsRepository) : Vie
             val color = if (savedColorValue != null) {
                 Color(savedColorValue)
             } else {
-                val colorIndex = abs(category.hashCode()) % categoryColors.size
-                categoryColors[colorIndex]
+                CategoryIcons.getDefaultCategoryColor(category, isExpense)
             }
 
             // 3. Uzimamo ikonicu iz CategoryManager-a (ili podrazumevanu ako je nema)
             val savedIconName = categoryManager?.getCategoryIcon(category, isExpense)
-            val iconName = savedIconName ?: categoryIconMapping[category.uppercase()] ?: "Receipt"
+            val iconName = savedIconName ?: CategoryIcons.getDefaultIconName(category, isExpense)
 
             val displayName = try {
-                if (_state.value.selectedTransactionType is TransactionType.Expense) {
+                if (isExpense) {
                     ExpenseCategory.valueOf(category.uppercase()).getDisplayName()
                 } else {
-                    category
+                    IncomeCategory.valueOf(category.uppercase()).getDisplayName()
                 }
             } catch (_: Exception) {
                 category

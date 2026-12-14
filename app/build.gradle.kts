@@ -2,11 +2,19 @@
 
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import com.android.build.api.dsl.ApplicationExtension
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.google.services)
+}
+
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
 }
 
 configure<ApplicationExtension> {
@@ -32,14 +40,28 @@ configure<ApplicationExtension> {
         }
     }
 
+    signingConfigs {
+        create("release") {
+            if (keystorePropertiesFile.exists()) {
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (keystorePropertiesFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
         debug {
             buildConfigField("Boolean", "DEBUG_VISUALIZATION", "false")
@@ -58,7 +80,6 @@ configure<ApplicationExtension> {
             excludes.add("META-INF/NOTICE")
             excludes.add("META-INF/NOTICE.txt")
             excludes.add("META-INF/*.kotlin_module")
-            excludes.add("**/*.dm")
         }
     }
 
@@ -154,4 +175,9 @@ dependencies {
     // Guava za CameraX ListenableFuture
     implementation(libs.guava)
     implementation(libs.concurrent.futures)
+
+// Credential Manager (moderna zamena za One Tap)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.googleid)
 }

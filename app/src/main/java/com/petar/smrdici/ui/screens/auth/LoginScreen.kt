@@ -1,9 +1,7 @@
+@file:Suppress("SpellCheckingInspection")
+
 package com.petar.smrdici.ui.screens.auth
 
-import android.util.Log
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +23,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -61,7 +58,6 @@ import com.petar.smrdici.ui.components.AppHeader
 import com.petar.smrdici.ui.navigation.Screen
 import com.petar.smrdici.utils.rememberWindowInfo
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoginScreen(
     navController: NavController,
@@ -82,18 +78,6 @@ fun LoginScreen(
     val logoSize = if (windowInfo.isSmallHeight) 90.dp else 140.dp
     val horizontalPadding = if (windowInfo.isSmallWidth) 16.dp else 24.dp
     val spacing = if (windowInfo.isSmallHeight) 10.dp else 16.dp
-
-    // Inicijalizacija Google Sign-In
-    LaunchedEffect(Unit) {
-        authViewModel.initGoogleSignIn(context)
-    }
-
-    // Launcher za Google Sign-In sa IntentSender
-    val googleSignInLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartIntentSenderForResult()
-    ) { result ->
-        authViewModel.handleGoogleSignInResult(result)
-    }
 
     // Provera stanja autentikacije
     LaunchedEffect(authState) {
@@ -217,23 +201,8 @@ fun LoginScreen(
 
             // Google Sign-In dugme
             GoogleSignInButton(
-                onClick = {
-                    authViewModel.beginGoogleSignIn(
-                        onSuccess = { intentSender ->
-                            try {
-                                googleSignInLauncher.launch(
-                                    IntentSenderRequest.Builder(intentSender).build()
-                                )
-                            } catch (e: Exception) {
-                                Log.e("LoginScreen", "Грешка при покретању IntentSender-а: ${e.message}")
-                            }
-                        },
-                        onError = { errorMsg ->
-                            Log.e("LoginScreen", "Грешка при пријави: $errorMsg")
-                        }
+                { authViewModel.signInWithGoogle(context) }
                     )
-                }
-            )
 
             Spacer(modifier = Modifier.height(8.dp))
 
