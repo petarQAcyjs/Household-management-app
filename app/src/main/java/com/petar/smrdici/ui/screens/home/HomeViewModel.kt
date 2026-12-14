@@ -11,6 +11,7 @@ import androidx.core.content.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.petar.smrdici.data.model.CategoryIcons
 import com.petar.smrdici.data.model.CategoryManager
 import com.petar.smrdici.data.model.Event
 import com.petar.smrdici.data.model.Expense
@@ -24,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -36,7 +38,6 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import kotlin.math.abs
 
 // Data class for expense category summaries
 data class CategorySummary(
@@ -111,30 +112,7 @@ class HomeViewModel(
     private val freshPeriodsCount = 2
 
     private val prefs = context.getSharedPreferences("expense_history_cache", Context.MODE_PRIVATE)
-
-    private val categoryColors = listOf(
-        Color(0xFFFF5252), Color(0xFFFF9800), Color(0xFFFFEB3B),
-        Color(0xFF4CAF50), Color(0xFF2196F3), Color(0xFF673AB7),
-        Color(0xFFE91E63), Color(0xFF009688), Color(0xFF795548),
-        Color(0xFF607D8B), Color(0xFFFFA000), Color(0xFF00BCD4),
-        Color(0xFF3F51B5)
-    )
-
-    private val categoryIconMapping = mapOf(
-        "GROCERIES" to "LocalGroceryStore", "UTILITIES" to "Receipt", "RENT" to "Home",
-        "TRANSPORTATION" to "DirectionsCar", "ENTERTAINMENT" to "SportsEsports",
-        "HEALTH" to "LocalHospital", "EDUCATION" to "School", "CLOTHING" to "Checkroom",
-        "TRAVEL" to "Flight", "FOOD" to "Restaurant", "COFFEE" to "LocalCafe",
-        "ALCOHOL" to "LocalBar", "CIGARETTES" to "SmokingRooms", "GIFTS" to "CardGiftcard",
-        "SUBSCRIPTIONS" to "Subscriptions", "ELECTRONICS" to "Devices", "HOME" to "Home",
-        "BEAUTY" to "Face", "PETS" to "Pets", "SPORTS" to "FitnessCenter",
-        "INVESTMENTS" to "TrendingUp", "DEBT" to "CreditCard", "INSURANCE" to "Security",
-        "TAXES" to "Receipt", "CHARITY" to "Favorite", "BUSINESS" to "BusinessCenter",
-        "CHILDREN" to "ChildCare", "PERSONAL_CARE" to "Face", "SHOPPING" to "ShoppingCart",
-        "MAINTENANCE" to "Handyman", "SERVICES" to "Receipt", "SAVINGS" to "Savings",
-        "LOAN" to "CreditCard", "RAMPA" to "DirectionsCar", "PARKING" to "DirectionsCar",
-        "OTHER" to "Receipt"
-    )
+    private val categoryManager = CategoryManager.getInstance(this.context)
 
     companion object {
         private const val TAG = "HomeViewModel"
@@ -143,6 +121,21 @@ class HomeViewModel(
 
     init {
         loadDashboardDataSequentially()
+        observeCategoryUpdates()
+    }
+
+    private fun observeCategoryUpdates() {
+        viewModelScope.launch {
+            categoryManager.categoriesVersion
+                .drop(1)
+                .collect {
+                    cacheMutex.withLock {
+                        expenseChartCache.clear()
+                        cacheTimestamps.clear()
+                    }
+                    loadExpenseData()
+                }
+        }
     }
 
     private fun loadDashboardDataSequentially() {
@@ -265,6 +258,8 @@ class HomeViewModel(
             try {
                 _isLoadingExpenseData.value = true
 
+                categoryManager.ensureCategoriesSynced()
+
                 val configuredPeriod = settingsRepository.period.first()
                 val now = LocalDate.now()
                 val customStartDay = settingsRepository.customPeriodStartDay.first()
@@ -359,8 +354,6 @@ class HomeViewModel(
 
                         val totalAmount = expenses.sumOf { expense -> expense.amount }
 
-                        val categoryManager = CategoryManager.getInstance(context)
-
                         val summaries = expenses
                             .groupBy { expense -> expense.category }
                             .map { (category, categoryTransactions) ->
@@ -371,13 +364,13 @@ class HomeViewModel(
                                 val color = if (savedColorValue != null) {
                                     Color(savedColorValue)
                                 } else {
-                                    val colorIndex = abs(category.hashCode()) % categoryColors.size
-                                    categoryColors[colorIndex]
+                                    CategoryIcons.getDefaultCategoryColor(category, true)
                                 }
 
-                                val iconName = categoryIconMapping[category] ?: "Receipt"
+                                val iconName = categoryManager.getCategoryIcon(category, true)
+                                    ?: CategoryIcons.getDefaultIconName(category, true)
                                 val displayName = try {
-                                    ExpenseCategory.valueOf(category).getDisplayName()
+                                    ExpenseCategory.valueOf(category.uppercase()).getDisplayName()
                                 } catch (_: Exception) {
                                     category
                                 }

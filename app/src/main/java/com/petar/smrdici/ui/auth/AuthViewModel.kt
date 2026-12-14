@@ -1,15 +1,19 @@
-@file:Suppress("DEPRECATION")
 package com.petar.smrdici.ui.auth
 
 import android.content.Context
-import android.content.IntentSender
 import android.util.Log
-import androidx.activity.result.ActivityResult
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.google.android.gms.auth.api.identity.BeginSignInRequest
-import com.google.android.gms.auth.api.identity.Identity
-import com.google.android.gms.auth.api.identity.SignInClient
+import androidx.work.WorkManager
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
@@ -27,107 +31,87 @@ class AuthViewModel : ViewModel() {
     private val _authState = MutableStateFlow<AuthState>(AuthState.Initial)
     val authState: StateFlow<AuthState> = _authState
 
-    private lateinit var oneTapClient: SignInClient
-    private lateinit var signInRequest: BeginSignInRequest
-
     private val tag = "AuthViewModel"
+
+    companion object {
+        // Web Client ID (client_type: 3) iz google-services.json
+        private const val WEB_CLIENT_ID =
+            "683999597671-0l004ln7l16meoo26ogk4mvcojndnsk7.apps.googleusercontent.com"
+    }
 
     init {
         checkCurrentUser()
     }
 
-    fun initGoogleSignIn(context: Context) {
-        try {
-            oneTapClient = Identity.getSignInClient(context)
-
-            // Конфигурација захтева за пријаву
-            signInRequest = BeginSignInRequest.builder()
-                .setGoogleIdTokenRequestOptions(
-                    BeginSignInRequest.GoogleIdTokenRequestOptions.builder()
-                        .setSupported(true)
-                        .setServerClientId("683999597671-0l004ln7l16meoo26ogk4mvcojndnsk7.apps.googleusercontent.com")
-                        .setFilterByAuthorizedAccounts(false)
-                        .build()
-                )
-                .setAutoSelectEnabled(false)
-                .build()
-
-            Log.d(tag, "Google Sign-In успешно иницијализован")
-        } catch (e: Exception) {
-            Log.e(tag, "Грешка при иницијализацији Google Sign-In: ${e.message}", e)
-            _authState.value = AuthState.Error("Грешка при иницијализацији Google Sign-In: ${e.message}")
-        }
-    }
-
-    fun beginGoogleSignIn(onSuccess: (IntentSender) -> Unit, onError: (String) -> Unit) {
-        try {
-            _authState.value = AuthState.Loading
-            viewModelScope.launch {
-                try {
-                    val result = oneTapClient.beginSignIn(signInRequest).await()
-                    onSuccess(result.pendingIntent.intentSender)
-                } catch (e: Exception) {
-                    val errorMessage = when {
-                        e.message?.contains("16:") == true -> "Молимо вас да ажурирате Google Play продавницу и Google Play сервисе на најновију верзију да бисте се пријавили."
-                        e.message?.contains("10:") == true -> "Проверите вашу интернет конекцију и Google Play сервисе."
-                        else -> "Грешка при Google пријави: ${e.message}"
-                    }
-                    Log.e(tag, "Грешка при Google пријављивању: ${e.message}", e)
-                    _authState.value = AuthState.Error(errorMessage)
-                    onError(errorMessage)
-                }
-            }
-        } catch (e: Exception) {
-            Log.e(tag, "Грешка при покретању Google Sign-In", e)
-            _authState.value = AuthState.Error(e.message ?: "Неочекивана грешка")
-            onError(e.message ?: "Неочекивана грешка")
-        }
-    }
-
-    fun handleGoogleSignInResult(result: ActivityResult) {
+    /**
+     * Prijava preko Google naloga koristeći moderni Credential Manager API.
+     * GetSignInWithGoogleOption uvek otvara puni dijalog sa svim Google nalozima na uređaju.
+     * Napomena: proslediti Activity Context (LocalContext.current iz Compose-a).
+     */
+    fun signInWithGoogle(context: Context) {
         viewModelScope.launch {
             try {
                 _authState.value = AuthState.Loading
+                val credentialManager = CredentialManager.create(context)
 
-                // Извлачимо кориснички акредитив из резултата активности
-                val credential = oneTapClient.getSignInCredentialFromIntent(result.data)
-                val idToken = credential.googleIdToken
+                val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(WEB_CLIENT_ID)
+                    .build()
 
-                if (idToken != null) {
-                    // Пријава на Firebase са Google токеном
-                    val firebaseCredential = GoogleAuthProvider.getCredential(idToken, null)
+                val request = GetCredentialRequest.Builder()
+                    .addCredentialOption(signInWithGoogleOption)
+                    .build()
+
+                val result = credentialManager.getCredential(
+                    context = context,
+                    request = request
+                )
+
+                val credential = result.credential
+                if (credential is CustomCredential &&
+                    credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+                ) {
+                    val googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.data)
+                    val firebaseCredential =
+                        GoogleAuthProvider.getCredential(googleIdTokenCredential.idToken, null)
+
                     val authResult = auth.signInWithCredential(firebaseCredential).await()
                     val user = authResult.user
 
                     if (user != null) {
                         val userDoc = firestore.collection("users").document(user.uid).get().await()
-
                         if (!userDoc.exists()) {
-                            // Прва пријава преко Google-а — креирамо "pending" статус
                             val userMap = hashMapOf(
                                 "email" to (user.email ?: ""),
                                 "status" to "pending",
                                 "createdAt" to System.currentTimeMillis()
                             )
                             firestore.collection("users").document(user.uid).set(userMap).await()
-
                             auth.signOut()
-                            if (::oneTapClient.isInitialized) {
-                                try { oneTapClient.signOut().await() } catch (_: Exception) {}
-                            }
+                            clearCredentialState(credentialManager)
                             _authState.value = AuthState.PendingApproval
                         } else {
-                            checkUserApprovalStatus(user)
+                            checkUserApprovalStatus(user, context)
                         }
                     } else {
                         _authState.value = AuthState.Error("Корисник није пронађен.")
                     }
                 } else {
-                    _authState.value = AuthState.Error("Недостаје ID токен")
+                    _authState.value = AuthState.Error("Неочекиван тип Google акредитива.")
                 }
+            } catch (_: GetCredentialCancellationException) {
+                Log.d(tag, "Корисник је отказао Google пријаву")
+                _authState.value = AuthState.NotAuthenticated
+            } catch (_: NoCredentialException) {
+                Log.w(tag, "На уређају нема Google налога за пријаву")
+                _authState.value = AuthState.Error(
+                    "На уређају није пронађен Google налог. Додајте налог у подешавањима телефона."
+                )
+            } catch (e: GoogleIdTokenParsingException) {
+                Log.e(tag, "Грешка при парсирању Google ID токена", e)
+                _authState.value = AuthState.Error("Неисправан Google ID токен.")
             } catch (e: Exception) {
-                Log.e(tag, "Грешка при обради Google Sign-In резултата", e)
-                _authState.value = AuthState.Error(e.message ?: "Грешка приликом пријаве")
+                Log.e(tag, "Грешка при Google пријави: ${e.message}", e)
+                _authState.value = AuthState.Error("Грешка при Google пријави: ${e.message}")
             }
         }
     }
@@ -163,11 +147,7 @@ class AuthViewModel : ViewModel() {
                         "status" to "pending",
                         "createdAt" to System.currentTimeMillis()
                     )
-
-                    // Упис у "users" колекцију
                     firestore.collection("users").document(user.uid).set(userMap).await()
-
-                    // Одма га одјављујемо док га admin не одобри
                     auth.signOut()
                     _authState.value = AuthState.PendingApproval
                 } else {
@@ -179,7 +159,7 @@ class AuthViewModel : ViewModel() {
         }
     }
 
-    private suspend fun checkUserApprovalStatus(user: FirebaseUser) {
+    private suspend fun checkUserApprovalStatus(user: FirebaseUser, context: Context? = null) {
         try {
             val doc = firestore.collection("users").document(user.uid).get().await()
             val status = doc.getString("status")
@@ -188,9 +168,7 @@ class AuthViewModel : ViewModel() {
                 _authState.value = AuthState.Authenticated(user)
             } else {
                 auth.signOut()
-                if (::oneTapClient.isInitialized) {
-                    try { oneTapClient.signOut().await() } catch (_: Exception) {}
-                }
+                context?.let { clearCredentialState(CredentialManager.create(it)) }
                 _authState.value = AuthState.PendingApproval
             }
         } catch (e: Exception) {
@@ -199,62 +177,49 @@ class AuthViewModel : ViewModel() {
         }
     }
 
-    private fun signOutFromProvider(signOutAction: suspend () -> Unit, providerName: String) {
-        viewModelScope.launch {
-            try {
-                signOutAction()
-                Log.d(tag, "$providerName одјава успешна")
-            } catch (e: Exception) {
-                Log.e(tag, "Грешка приликом одјаве из $providerName: ${e.message}", e)
-            }
+    private suspend fun clearCredentialState(credentialManager: CredentialManager) {
+        try {
+            credentialManager.clearCredentialState(ClearCredentialStateRequest())
+        } catch (e: Exception) {
+            Log.e(tag, "Грешка при брисању credential стања: ${e.message}")
         }
     }
 
     fun signOut(context: Context? = null) {
         Log.d(tag, "Почетак одјављивања...")
-
         val userId = auth.currentUser?.uid
 
-        // Прво постављамо стање на NotAuthenticated да обезбедимо да UI реагује
         _authState.value = AuthState.NotAuthenticated
-        Log.d(tag, "Стање промењено на NotAuthenticated одмах")
 
-        // Откажи све заказане WorkManager задатке (ако је прослеђен context)
         context?.let {
-            androidx.work.WorkManager.getInstance(it).cancelAllWork()
-            // Ако у NotificationHelper-у имаш метод за отказивање свих аларма:
-            // com.petar.smrdici.notification.NotificationHelper.getInstance(it).cancelAllScheduledNotifications()
+            WorkManager.getInstance(it).cancelAllWork()
         }
 
-        // Бришемо FCM токен из Firestore-а и са уређаја, па тек онда одјављујемо Firebase
         FCMService.clearToken(userId) {
             viewModelScope.launch {
-                // Одјављујемо се из Firebase
-                signOutFromProvider({ auth.signOut() }, "Firebase")
+                try {
+                    auth.signOut()
+                    Log.d(tag, "Firebase одјава успешна")
+                } catch (e: Exception) {
+                    Log.e(tag, "Грешка приликом одјаве из Firebase: ${e.message}", e)
+                }
 
-                // Одјављујемо се из OneTap-а
-                if (::oneTapClient.isInitialized) {
-                    signOutFromProvider({ oneTapClient.signOut() }, "OneTapClient")
-                } else {
-                    Log.d(tag, "OneTapClient није иницијализован")
+                context?.let {
+                    clearCredentialState(CredentialManager.create(it))
                 }
             }
         }
     }
 
     private fun checkCurrentUser() {
-        Log.d(tag, "Проверавам тренутног корисника...")
         val currentUser = auth.currentUser
         if (currentUser != null) {
-            Log.d(tag, "Корисник је пријављен: ${currentUser.email}, проверавам статус...")
             viewModelScope.launch {
                 checkUserApprovalStatus(currentUser)
             }
         } else {
-            Log.d(tag, "Није пронађен пријављени корисник")
             _authState.value = AuthState.NotAuthenticated
         }
-        Log.d(tag, "Стање постављено на: ${_authState.value}")
     }
 }
 

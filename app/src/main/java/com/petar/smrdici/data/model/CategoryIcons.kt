@@ -1,18 +1,19 @@
 package com.petar.smrdici.data.model
 
-import android.util.Log
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.*
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import kotlin.math.abs
 
 /**
- * Shared icon collections for expense and income categories
+ * Shared icon collections, name lookups, and default icon/color helpers
+ * for expense and income categories.
  */
 object CategoryIcons {
-    private const val TAG = "CategoryIcons"
 
     // Icons for expense categories
     val expenseIcons = listOf(
@@ -154,69 +155,227 @@ object CategoryIcons {
         Icons.Default.Psychology,
         Icons.Default.Flood
     )
-    
+
+    // Explicit R8-safe map of icon names to ImageVector instances
+    private val iconsByName: Map<String, ImageVector> by lazy {
+        buildMap {
+            (expenseIcons + incomeIcons).forEach { icon ->
+                val shortName = icon.name.substringAfterLast('.')
+                if (shortName.isNotBlank()) {
+                    put(shortName, icon)
+                }
+            }
+            // Extra icons used in default category fallbacks
+            put("Business", Icons.Default.Business)
+            put("MonetizationOn", Icons.Default.MonetizationOn)
+            put("CurrencyExchange", Icons.Default.CurrencyExchange)
+            put("MoreHoriz", Icons.Default.MoreHoriz)
+            put("ShoppingCart", Icons.Default.ShoppingCart)
+            put("AttachMoney", Icons.Default.AttachMoney)
+        }
+    }
+
+    private val namesByIcon: Map<ImageVector, String> by lazy {
+        buildMap {
+            iconsByName.forEach { (name, icon) ->
+                putIfAbsent(icon, name)
+            }
+        }
+    }
+
+    private val defaultExpensePalette = listOf(
+        0xFFE57373L, // Red
+        0xFF64B5F6L, // Blue
+        0xFFFFD54FL, // Yellow
+        0xFF81C784L, // Green
+        0xFFBA68C8L, // Purple
+        0xFF4FC3F7L, // Light Blue
+        0xFFFF8A65L, // Orange
+        0xFF9575CDL, // Deep Purple
+        0xFF4DB6ACL, // Teal
+        0xFFF06292L, // Pink
+        0xFF7986CBL, // Indigo
+        0xFFA1887FL, // Brown
+        0xFF90A4AEL, // Blue Grey
+        0xFFFFB74DL, // Amber
+        0xFFAED581L  // Light Green
+    )
+
+    private val defaultIncomePalette = listOf(
+        0xFF4CAF50L, // Green
+        0xFF009688L, // Teal
+        0xFF00BCD4L, // Cyan
+        0xFF2196F3L, // Blue
+        0xFF3F51B5L, // Indigo
+        0xFFFF9800L, // Orange
+        0xFFE91E63L, // Pink
+        0xFF9C27B0L, // Purple
+        0xFF4FC3F7L, // Light Blue
+        0xFF81C784L  // Light Green
+    )
+
     /**
-     * Find an icon by name in all icon collections
+     * Returns a stable, R8-safe string name for the given [ImageVector].
+     */
+    fun getIconName(icon: ImageVector, isExpense: Boolean): String {
+        namesByIcon[icon]?.let { return it }
+
+        val shortFromVector = icon.name.substringAfterLast('.').trim()
+        if (shortFromVector.isNotEmpty() && !shortFromVector.startsWith("ImageVector@")) {
+            return shortFromVector
+        }
+
+        val icons = if (isExpense) expenseIcons else incomeIcons
+        val index = icons.indexOf(icon)
+        if (index != -1) {
+            return if (isExpense) "ExpenseIcon_$index" else "IncomeIcon_$index"
+        }
+
+        return if (isExpense) "ShoppingCart" else "AttachMoney"
+    }
+
+    /**
+     * Returns the default icon name for a category when no custom icon is saved.
+     */
+    fun getDefaultIconName(categoryName: String, isExpense: Boolean): String {
+        val normalized = categoryName.trim().lowercase()
+        return if (isExpense) {
+            when (normalized) {
+                "groceries", "намирнице", "namirnice" -> "LocalGroceryStore"
+                "utilities", "bills", "рачуни", "računi", "racuni", "taxes", "порези", "porezi", "services", "услуге", "usluge", "other", "остало", "ostalo" -> "Receipt"
+                "комуналије", "komunalije" -> "WaterDrop"
+                "rent", "кирија", "kirija", "станарина", "stanarina" -> "Apartment"
+                "transportation", "car", "ауто", "auto", "превоз", "prevoz", "rampa", "рампа", "parking", "паркинг" -> "DirectionsCar"
+                "transport", "commute" -> "Commute"
+                "entertainment", "забава", "zabava" -> "SportsEsports"
+                "health", "здравље", "zdravlje" -> "LocalHospital"
+                "education", "образовање", "obrazovanje" -> "School"
+                "books", "књиге", "knjige" -> "MenuBook"
+                "clothing", "одећа", "odeća", "odeca" -> "Checkroom"
+                "travel", "путовање", "putovanje" -> "Flight"
+                "food", "храна", "hrana", "restaurant", "ресторан", "restoran" -> "Restaurant"
+                "coffee", "cafe", "кафа", "kafa" -> "LocalCafe"
+                "alcohol", "алкохол", "alkohol" -> "LocalBar"
+                "cigarettes", "цигарете", "cigarete" -> "SmokingRooms"
+                "gifts", "поклони", "pokloni" -> "CardGiftcard"
+                "subscriptions", "претплате", "pretplate" -> "Subscriptions"
+                "electronics", "електроника", "elektronika" -> "Devices"
+                "home", "кућа", "kuća", "kuca" -> "Home"
+                "beauty", "лепота", "lepota", "personal_care", "лична нега", "licna nega" -> "Face"
+                "pets", "љубимци", "ljubimci", "кућни љубимци", "kucni ljubimci" -> "Pets"
+                "sports", "спорт", "sport", "fitness", "фитнес", "fitnes" -> "FitnessCenter"
+                "investments", "инвестиције", "investicije" -> "TrendingUp"
+                "debt", "дуг", "dug", "loan", "кредит", "kredit" -> "CreditCard"
+                "insurance", "осигурање", "osiguranje" -> "Security"
+                "charity", "добротворно", "dobrotvorno", "донације", "donacije" -> "Favorite"
+                "business", "пословни трошкови", "poslovni troskovi" -> "BusinessCenter"
+                "children", "деца", "deca" -> "ChildCare"
+                "shopping", "куповина", "kupovina" -> "ShoppingCart"
+                "maintenance", "одржавање", "održavanje", "odrzavanje" -> "Handyman"
+                "savings", "штедња", "stednja" -> "Savings"
+                "celebration", "прослава", "proslava" -> "Celebration"
+                "games", "игре", "igre" -> "Casino"
+                "music", "музика", "muzika" -> "MusicNote"
+                "movies", "филмови", "filmovi" -> "Movie"
+                "internet", "интернет" -> "Wifi"
+                "phone", "телефон", "telefon" -> "Smartphone"
+                "mortgage", "хипотека", "hipoteka" -> "AccountBalance"
+                "furniture", "намештај", "nameštaj" -> "Chair"
+                "garden", "башта", "bašta" -> "Grass"
+                else -> "ShoppingCart"
+            }
+        } else {
+            when (normalized) {
+                "salary", "плата", "plata", "зарада", "zarada" -> "Work"
+                "paycheck" -> "Payments"
+                "bonus", "бонус" -> "EmojiEvents"
+                "dividend", "дивиденда", "dividenda" -> "PieChart"
+                "rent", "rental", "закуп", "zakup", "рентал" -> "House"
+                "gift", "поклон", "poklon" -> "CardGiftcard"
+                "interest", "камата", "kamata" -> "AccountBalance"
+                "refund", "повраћај", "povraćaj", "повраћај новца", "povracaj novca" -> "MoneyOff"
+                "side_job", "side hustle", "додатни посао", "dodatni posao" -> "BusinessCenter"
+                "sale", "продаја", "prodaja" -> "LocalAtm"
+                "savings", "уштеђевина", "ušteđevina" -> "Savings"
+                "cash", "готовина", "gotovina" -> "LocalAtm"
+                "investment", "инвестиција", "investicija" -> "TrendingUp"
+                "freelance", "фриленс", "frilens" -> "Computer"
+                "commission", "провизија", "provizija" -> "Handshake"
+                "royalty", "ројалти", "rojalty" -> "Copyright"
+                "pension", "пензија", "penzija" -> "EventSeat"
+                "alimony", "алиментација", "alimentacija" -> "FamilyRestroom"
+                "child support", "издржавање детета", "izdržavanje deteta" -> "ChildCare"
+                "tax return", "повраћај пореза", "povraćaj poreza" -> "Receipt"
+                "inheritance", "наследство", "nasledstvo" -> "AutoAwesome"
+                "lottery", "лутрија", "lutrija" -> "Casino"
+                "scholarship", "стипендија", "stipendija" -> "School"
+                "grant", "грант" -> "Gavel"
+                "social security", "социјална помоћ" -> "HealthAndSafety"
+                "unemployment", "накнада за незапосленост" -> "PersonOff"
+                "other", "друго", "drugo", "остало", "ostalo" -> "AccountBalanceWallet"
+                else -> "AttachMoney"
+            }
+        }
+    }
+
+    /**
+     * Returns a deterministic default ARGB color value for a category.
+     */
+    fun getDefaultCategoryColorValue(categoryName: String, isExpense: Boolean): Long {
+        val palette = if (isExpense) defaultExpensePalette else defaultIncomePalette
+        val index = abs(categoryName.hashCode()) % palette.size
+        return palette[index]
+    }
+
+    fun getDefaultCategoryColor(categoryName: String, isExpense: Boolean): Color {
+        return Color(getDefaultCategoryColorValue(categoryName, isExpense))
+    }
+
+    /**
+     * Find an icon by name in all icon collections.
      */
     fun findIconByName(iconName: String): ImageVector? {
-        // Try to find the icon by field name in Icons.Default
+        if (iconName.isBlank()) return null
+
+        iconsByName[iconName]?.let { return it }
+
+        // Handle indexed formats
+        if (iconName.startsWith("ExpenseIcon_")) {
+            val index = iconName.removePrefix("ExpenseIcon_").toIntOrNull()
+            if (index != null && index in expenseIcons.indices) {
+                return expenseIcons[index]
+            }
+        }
+
+        if (iconName.startsWith("IncomeIcon_")) {
+            val index = iconName.removePrefix("IncomeIcon_").toIntOrNull()
+            if (index != null && index in incomeIcons.indices) {
+                return incomeIcons[index]
+            }
+        }
+
+        // Reflection fallback for any icon not in the prebuilt map
         try {
             val field = Icons.Default::class.java.getDeclaredField(iconName)
             field.isAccessible = true
-            return field.get(Icons.Default) as? ImageVector
-        } catch (e: Exception) {
-            // Try next collection
+            (field.get(Icons.Default) as? ImageVector)?.let { return it }
+        } catch (_: Exception) {
         }
-        
-        // Try to find the icon in Icons.AutoMirrored.Filled
+
         try {
             val field = Icons.AutoMirrored.Filled::class.java.getDeclaredField(iconName)
             field.isAccessible = true
-            return field.get(Icons.AutoMirrored.Filled) as? ImageVector
-        } catch (e: Exception) {
-            // Try next collection
+            (field.get(Icons.AutoMirrored.Filled) as? ImageVector)?.let { return it }
+        } catch (_: Exception) {
         }
-        
-        // Try to find the icon in Icons.Filled
+
         try {
             val field = Icons.Filled::class.java.getDeclaredField(iconName)
             field.isAccessible = true
-            return field.get(Icons.Filled) as? ImageVector
-        } catch (e: Exception) {
-            // Try indexed format
+            (field.get(Icons.Filled) as? ImageVector)?.let { return it }
+        } catch (_: Exception) {
         }
-        
-        // Try to parse ExpenseIcon_X format
-        if (iconName.startsWith("ExpenseIcon_")) {
-            try {
-                val index = iconName.removePrefix("ExpenseIcon_").toInt()
-                if (index >= 0 && index < expenseIcons.size) {
-                    return expenseIcons[index]
-                }
-            } catch (e: Exception) {
-                // Try next format
-            }
-        }
-        
-        // Try to parse IncomeIcon_X format
-        if (iconName.startsWith("IncomeIcon_")) {
-            try {
-                val index = iconName.removePrefix("IncomeIcon_").toInt()
-                if (index >= 0 && index < incomeIcons.size) {
-                    return incomeIcons[index]
-                }
-            } catch (e: Exception) {
-                // Return default icon
-            }
-        }
-        
-        // Default icons as fallback
-        return if (iconName == "ShoppingCart") {
-            Icons.Default.ShoppingCart
-        } else if (iconName == "AttachMoney") {
-            Icons.Default.AttachMoney
-        } else {
-            null
-        }
+
+        return null
     }
-} 
+}

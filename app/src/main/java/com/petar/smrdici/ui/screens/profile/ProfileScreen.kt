@@ -91,10 +91,6 @@ fun ProfileScreen(
         }
     }
 
-    LaunchedEffect(Unit) {
-        authViewModel.initGoogleSignIn(context)
-    }
-
     val user = if (authState is AuthState.Authenticated) {
         (authState as AuthState.Authenticated).user
     } else null

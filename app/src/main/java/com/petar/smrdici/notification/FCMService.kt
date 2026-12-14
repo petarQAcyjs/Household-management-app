@@ -13,6 +13,7 @@ import com.google.firebase.messaging.RemoteMessage
 import com.petar.smrdici.R
 import com.petar.smrdici.SmrdiciApplication
 import com.petar.smrdici.ui.MainActivity
+import com.petar.smrdici.update.AppUpdateManager
 import java.util.Random
 
 class FCMService : FirebaseMessagingService() {
@@ -39,7 +40,7 @@ class FCMService : FirebaseMessagingService() {
                     }
             }
 
-            FirebaseMessaging.getInstance().deleteToken()
+            FirebaseMessaging.getInstance().unregister()
                 .addOnCompleteListener { task ->
                     if (task.isSuccessful) {
                         Log.d(TAG, "Local FCM token deleted")
@@ -54,8 +55,15 @@ class FCMService : FirebaseMessagingService() {
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
         Log.d(TAG, "FCM Message received from: ${remoteMessage.from}")
 
+        val isUpdateNotification = remoteMessage.from == "/topics/${AppUpdateManager.FCM_UPDATE_TOPIC}" ||
+            remoteMessage.data["type"] == "app_update"
+
+        if (isUpdateNotification) {
+            AppUpdateManager.getInstance(applicationContext).checkForUpdate(force = true)
+        }
+
         val userId = SmrdiciApplication.getInstance().getCurrentUserId()
-        if (userId.isEmpty()) {
+        if (userId.isEmpty() && !isUpdateNotification) {
             Log.d(TAG, "Ignoring FCM message: user is signed out")
             return
         }
@@ -85,6 +93,7 @@ class FCMService : FirebaseMessagingService() {
     @Deprecated("Deprecated in Java")
     override fun onNewToken(token: String) {
         Log.d(TAG, "New FCM token received: $token")
+        FirebaseMessaging.getInstance().subscribeToTopic(AppUpdateManager.FCM_UPDATE_TOPIC)
         sendRegistrationToServer(token)
     }
 
