@@ -29,4 +29,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Smrdici"
 include(":app")
- 
+include(":app:games")
