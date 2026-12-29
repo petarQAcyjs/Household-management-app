@@ -143,8 +143,8 @@ cursor.rules
 id_rsa
 id_dsa
 *.pub
-smrdici
-smrdici.pub
+/smrdici
+/smrdici.pub
 
 # User-specific files
 *.swp
@@ -156,8 +156,4 @@ npm-debug.log
 yarn-debug.log
 yarn-error.log
 package-lock.json
-
-.idea/
-.kotlin/
-.vscode/
 *.code-workspace
