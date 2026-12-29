@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -64,14 +65,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.compose.foundation.layout.heightIn
 import com.petar.smrdici.R
 import com.petar.smrdici.data.model.Event
+import com.petar.smrdici.games.ui.SecretUnlockOverlay
+import com.petar.smrdici.games.ui.secretGamesTrigger
 import com.petar.smrdici.ui.auth.AuthState
 import com.petar.smrdici.ui.auth.AuthViewModel
 import com.petar.smrdici.ui.components.LocalBottomBarPadding
 import com.petar.smrdici.ui.components.PieChart
-import com.petar.smrdici.ui.components.LocalBottomBarPadding
 import com.petar.smrdici.ui.components.PieChartData
 import com.petar.smrdici.ui.navigation.Screen
 import kotlinx.coroutines.launch
@@ -116,6 +117,7 @@ fun HomeScreen(
             homeViewModel.syncEvents()
         }
     )
+    var showSecretAnimation by remember { mutableStateOf(false) }
 
     LaunchedEffect(syncStatus) {
         when (syncStatus) {
@@ -180,6 +182,9 @@ fun HomeScreen(
                                 navController.navigate(Screen.Calendar.route)
                             }
                         },
+                        onSecretUnlock = {
+                            showSecretAnimation = true
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(250.dp)
@@ -226,9 +231,6 @@ fun HomeScreen(
                     DisposableEffect(lifecycleOwner) {
                         val observer = LifecycleEventObserver { _, event ->
                             if (event == Lifecycle.Event.ON_RESUME) {
-                                // Just re-run the loaders - they already skip Firestore when the
-                                // in-memory cache is still fresh. Actual cache clearing only
-                                // happens on explicit pull-to-refresh (see HomeViewModel.syncEvents).
                                 homeViewModel.loadExpenseData()
                                 homeViewModel.loadExpenseHistoryData()
                             }
@@ -248,6 +250,15 @@ fun HomeScreen(
                 state = pullRefreshState,
                 modifier = Modifier.align(Alignment.TopCenter)
             )
+            if (showSecretAnimation) {
+                SecretUnlockOverlay(
+                    imageResId = R.drawable.home_image,
+                    onAnimationFinished = {
+                        showSecretAnimation = false
+                        navController.navigate("games_hub")
+                    }
+                )
+            }
         }
     }
 }
@@ -257,7 +268,8 @@ fun TodayActivitiesCard(
     events: List<Event>,
     onEventClick: (Event) -> Unit,
     modifier: Modifier = Modifier,
-    imageResId: Int = R.drawable.home_image
+    imageResId: Int = R.drawable.home_image,
+    onSecretUnlock: () -> Unit = {}
 ) {
     val cardColor = Color(0xFF3F8CFF)
     val textColor = Color.White
@@ -279,14 +291,16 @@ fun TodayActivitiesCard(
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .fillMaxWidth(0.6f) // Slika zauzima do 60% širine
+                    .fillMaxWidth(0.6f)
                     .align(Alignment.CenterEnd),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
                     painter = painterResource(id = imageResId),
                     contentDescription = "Home Image",
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .secretGamesTrigger(onUnlock = onSecretUnlock)
                 )
             }
 
@@ -300,8 +314,8 @@ fun TodayActivitiesCard(
                     style = MaterialTheme.typography.titleMedium,
                     color = textColor,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1, // Garantuje 1 red
-                    softWrap = false, // Sprečava prelamanje u novi red
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier.padding(bottom = 6.dp)
                 )
 
@@ -547,7 +561,6 @@ fun ExpensePieChartCard(
                         }
                     }
                 }
-
             }
         }
     }
@@ -655,7 +668,6 @@ fun ExpenseHistoryCard(
                     )
                 }
             } else {
-                // Dinamički izračunaj maksimume i skalu na osnovu najvećeg iznosa iz istorije
                 val maxExpenseInHistory = historyData.maxOfOrNull { it.totalAmount } ?: 100000.0
                 val step = when {
                     maxExpenseInHistory > 1000000 -> 200000
@@ -678,7 +690,6 @@ fun ExpenseHistoryCard(
                             .fillMaxWidth()
                             .height(220.dp)
                     ) {
-                        // Y-axis labels
                         Column(
                             modifier = Modifier
                                 .width(54.dp)
@@ -698,7 +709,6 @@ fun ExpenseHistoryCard(
                             }
                         }
 
-                        // Bars container with grid lines
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -748,7 +758,6 @@ fun ExpenseHistoryCard(
                                         (periodData.totalAmount / maxGridValue).toFloat().coerceIn(0f, 1f)
                                     } else 0f
 
-                                    // Množimo ciljanu visinu sa animacijom
                                     val animatedHeight = targetPercentage * animationProgress.value
 
                                     Box(
@@ -766,7 +775,6 @@ fun ExpenseHistoryCard(
                         }
                     }
 
-                    // X-axis labels
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

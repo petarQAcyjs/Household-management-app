@@ -1,6 +1,8 @@
 package com.petar.smrdici.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -10,6 +12,14 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.petar.smrdici.data.repository.SettingsRepository
+import com.petar.smrdici.games.core.GameStorage
+import com.petar.smrdici.games.core.GameType
+import com.petar.smrdici.games.engine.sudoku.SudokuConfig
+import com.petar.smrdici.games.ui.GamesHubScreen
+import com.petar.smrdici.games.ui.blockescape.BlockEscapeScreen
+import com.petar.smrdici.games.ui.sudoku.SudokuGameScreen
+import com.petar.smrdici.games.ui.takuzu.TakuzuScreen
+import com.petar.smrdici.games.ui.wordsearch.WordSearchScreen
 import com.petar.smrdici.ui.components.MainLayout
 import com.petar.smrdici.ui.screens.addAccount.AddAccountScreen
 import com.petar.smrdici.ui.screens.auth.LoginScreen
@@ -41,9 +51,10 @@ fun NavGraph(
     startDestination: String = Screen.Login.route
 ) {
     val context = LocalContext.current
-    
+
     // Create repositories and settings view model
     val settingsRepository = remember { SettingsRepository.getInstance(context) }
+    val gameStorage = remember { GameStorage(context) }
 
     NavHost(
         navController = navController,
@@ -52,7 +63,7 @@ fun NavGraph(
         composable(route = Screen.Login.route) {
             LoginScreen(navController = navController)
         }
-        
+
         composable(route = Screen.Home.route) {
             MainLayout(
                 navController = navController
@@ -60,7 +71,7 @@ fun NavGraph(
                 HomeScreen(navController = navController)
             }
         }
-        
+
         composable(route = Screen.Calendar.route) {
             MainLayout(
                 navController = navController
@@ -68,7 +79,7 @@ fun NavGraph(
                 CalendarScreen()
             }
         }
-        
+
         composable(route = Screen.Lists.route) {
             MainLayout(
                 navController = navController
@@ -76,7 +87,7 @@ fun NavGraph(
                 ListsScreen(navController = navController)
             }
         }
-        
+
         composable(route = Screen.Finance.route) {
             MainLayout(
                 navController = navController
@@ -89,7 +100,7 @@ fun NavGraph(
                 )
             }
         }
-        
+
         composable(route = Screen.Profile.route) {
             MainLayout(
                 navController = navController
@@ -97,11 +108,11 @@ fun NavGraph(
                 ProfileScreen(navController = navController)
             }
         }
-        
+
         composable(route = Screen.NotificationSettings.route) {
             NotificationSettingsScreen(navController = navController)
         }
-        
+
         composable(route = Screen.AddEvent.route) {
             AddEventScreen(navController = navController)
         }
@@ -109,11 +120,9 @@ fun NavGraph(
         composable(Screen.ReceiptScanner.route) {
             ReceiptScannerScreen(
                 onReceiptScanned = { merchant, roundedAmount, category, source ->
-                    // Proveravamo da li je prethodni ekran AddExpense
                     val previousRoute = navController.previousBackStackEntry?.destination?.route
 
                     if (previousRoute?.startsWith(Screen.AddExpense.route) == true) {
-                        // Ako smo došli iz AddExpenseScreen, samo vrati podatke tamo
                         navController.previousBackStackEntry?.savedStateHandle?.apply {
                             set("scanned_merchant", merchant)
                             set("scanned_amount", roundedAmount.toString())
@@ -122,12 +131,8 @@ fun NavGraph(
                         }
                         navController.popBackStack()
                     } else {
-                        // Ako smo skener otvorili iz npr. FinanceScreen ili HomeScreen-a,
-                        // zatvori skener i otvori AddExpenseScreen sa podacima
                         navController.popBackStack()
-                        navController.navigate(Screen.AddExpense.route) {
-                            // Sačekaj da se ekran kreira i prosledi podaci kroz currentBackStackEntry
-                        }
+                        navController.navigate(Screen.AddExpense.route) {}
                         navController.currentBackStackEntry?.savedStateHandle?.apply {
                             set("scanned_merchant", merchant)
                             set("scanned_amount", roundedAmount.toString())
@@ -141,7 +146,7 @@ fun NavGraph(
                 }
             )
         }
-        
+
         composable(
             route = Screen.AddExpense.route,
             arguments = listOf(
@@ -159,14 +164,14 @@ fun NavGraph(
                 selectedDate = date
             )
         }
-        
+
         composable(route = Screen.AddIncome.route) {
             AddIncomeScreen(
                 onNavigateBack = { navController.popBackStack() },
                 navController = navController
             )
         }
-        
+
         composable(
             route = Screen.ListDetails.route,
             arguments = listOf(
@@ -181,11 +186,11 @@ fun NavGraph(
                 authViewModel = viewModel()
             )
         }
-        
+
         composable(Screen.FinanceSettings.route) {
             FinanceSettingsScreen(navController = navController)
         }
-        
+
         composable(
             route = Screen.EditAccount.route,
             arguments = listOf(
@@ -201,12 +206,11 @@ fun NavGraph(
                 accountId = accountId
             )
         }
-        
+
         composable(Screen.AddAccount.route) {
             AddAccountScreen(navController = navController)
         }
-        
-        // Додајте ову руту за тестирање
+
         composable("edit_account/{accountId}") { backStackEntry ->
             val accountId = backStackEntry.arguments?.getString("accountId") ?: ""
             EditAccountScreen(
@@ -214,15 +218,15 @@ fun NavGraph(
                 accountId = accountId
             )
         }
-        
+
         composable(Screen.ExpenseCategories.route) {
             ExpenseCategoriesScreen(navController = navController)
         }
-        
+
         composable(Screen.IncomeCategories.route) {
             IncomeCategoriesScreen(navController = navController)
         }
-        
+
         composable(
             route = Screen.EditCategory.route,
             arguments = listOf(
@@ -237,14 +241,13 @@ fun NavGraph(
         ) { backStackEntry ->
             val categoryName = backStackEntry.arguments?.getString("categoryName") ?: ""
             val categoryType = backStackEntry.arguments?.getString("categoryType") ?: "EXPENSE"
-            
+
             EditCategoryScreen(
                 navController = navController,
                 categoryName = if (categoryName == "new") "" else categoryName.replace("_", "/"),
                 categoryType = if (categoryType == "EXPENSE") CategoryType.EXPENSE else CategoryType.INCOME
             )
         }
-        
 
         composable(
             route = Screen.EditExpense.route,
@@ -261,7 +264,7 @@ fun NavGraph(
                 onNavigateBack = { navController.popBackStack() }
             )
         }
-        
+
         composable(
             route = Screen.EditIncome.route,
             arguments = listOf(
@@ -277,5 +280,52 @@ fun NavGraph(
                 onNavigateBack = { navController.popBackStack() }
             )
         }
+
+        composable(route = "games_hub") {
+            val savedIds by gameStorage.gamesWithSavedState.collectAsState(initial = emptySet())
+            GamesHubScreen(
+                savedGameIds = savedIds,
+                onBack = { navController.popBackStack() },
+                onGameClick = { game -> navController.navigate("game/${game.id}") }
+            )
+        }
+
+        composable(route = "game/{gameId}") { backStackEntry ->
+            val gameId = backStackEntry.arguments?.getString("gameId")
+            val game = gameId?.let { GameType.fromId(it) } ?: return@composable
+
+            when (game) {
+                GameType.SUDOKU -> SudokuGameScreen(
+                    gameType = game,
+                    config = SudokuConfig.CLASSIC_9X9,
+                    gameStorage = gameStorage,
+                    onBack = { navController.popBackStack() }
+                )
+                GameType.MINI_SUDOKU -> SudokuGameScreen(
+                    gameType = game,
+                    config = SudokuConfig.MINI_6X6,
+                    gameStorage = gameStorage,
+                    onBack = { navController.popBackStack() }
+                )
+                GameType.KILLER_SUDOKU -> SudokuGameScreen(
+                    gameType = game,
+                    config = SudokuConfig.KILLER_9X9,
+                    gameStorage = gameStorage,
+                    onBack = { navController.popBackStack() }
+                )
+                GameType.TAKUZU -> TakuzuScreen(
+                    gameStorage = gameStorage,
+                    onBack = { navController.popBackStack() }
+                )
+                GameType.WORD_SEARCH -> WordSearchScreen(
+                    gameStorage = gameStorage,
+                    onBack = { navController.popBackStack() }
+                )
+                GameType.BLOCK_ESCAPE -> BlockEscapeScreen(
+                    gameStorage = gameStorage,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+        }
     }
-} 
+}
