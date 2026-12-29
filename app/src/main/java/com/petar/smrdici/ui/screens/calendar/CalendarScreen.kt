@@ -295,7 +295,7 @@ fun CalendarScreen(
                                 onClick = {
                                     calendarViewModel.selectDate(Date())
                                 },
-                                contentPadding = PaddingValues(
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(
                                     horizontal = 10.dp,
                                     vertical = 4.dp
                                 ),

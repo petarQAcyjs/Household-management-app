@@ -589,21 +589,38 @@ fun SwipeToDeleteListItem(
                     Spacer(modifier = Modifier.width(16.dp))
                     
                     if (isEditing) {
+                        val trimmedTitle = editedTitle.trim()
+                        val saveEdit = {
+                            if (trimmedTitle.isNotBlank() && trimmedTitle != title) {
+                                listsViewModel.updateListTitle(listId, trimmedTitle)
+                            }
+                            isEditing = false
+                            keyboardController?.hide()
+                        }
+
                         TextField(
                             value = editedTitle,
                             onValueChange = { editedTitle = it },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(onDone = {
-                                if (editedTitle.isNotBlank() && editedTitle != title) {
-                                    listsViewModel.updateListTitle(listId, editedTitle)
-                                }
-                                isEditing = false
-                                keyboardController?.hide()
-                            }),
+                            keyboardActions = KeyboardActions(onDone = { saveEdit() }),
                             modifier = Modifier.weight(1f)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        IconButton(
+                            enabled = !isDeletionLocked && !isDeleted && !confirmDelete,
+                            onClick = {
+                                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                                saveEdit()
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = "Сачувај назив",
+                                tint = if (trimmedTitle.isNotBlank()) Color(0xFF4CAF50)
+                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                            )
+                        }
                         IconButton(
                             enabled = !isDeletionLocked && !isDeleted && !confirmDelete,
                             onClick = {
