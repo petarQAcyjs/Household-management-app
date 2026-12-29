@@ -44,6 +44,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -87,16 +88,7 @@ import com.petar.smrdici.ui.navigation.Screen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
-import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
-
-/**
- * Generates a unique key for a list that won't conflict even after deletion and restoration
- */
-private fun generateUniqueListKey(listId: String?): String {
-    if (listId == null) return "null_${Random.nextLong()}"
-    return "list_${listId}_${System.currentTimeMillis()}_${Random.nextLong(0, 10000)}"
-}
 
 @OptIn(ExperimentalMaterialApi::class)
 @Composable
@@ -230,16 +222,18 @@ fun ListsScreen(
                         is ListsUiState.Success -> {
                             val customLists = (listsUiState as ListsUiState.Success).lists
                             
-                            // Filter out lists that are being deleted or restored before passing to items()
-                            val filteredLists = customLists.filter { list ->
-                                val listId = list.id ?: return@filter false
-                                !deletingListIds.contains(listId) && !restoringListIds.contains(listId)
-                            }
-                            
+                            // Filter out lists with missing IDs, duplicates, or pending delete/restore ops
+                            val filteredLists = customLists
+                                .filter { list ->
+                                    val listId = list.id ?: return@filter false
+                                    !deletingListIds.contains(listId) && !restoringListIds.contains(listId)
+                                }
+                                .distinctBy { it.id }
+
                             items(
                                 items = filteredLists,
-                                // Use our function to generate unique keys
-                                key = { list -> generateUniqueListKey(list.id) }
+                                key = { list -> checkNotNull(list.id) },
+                                contentType = { "shopping_list" }
                             ) { list ->
                                 SwipeToDeleteListItem(
                                     list = list,
@@ -433,18 +427,18 @@ fun SwipeToDeleteListItem(
     val deletingListIds by listsViewModel.deletingListIds.collectAsState()
     val isBeingDeleted = deletingListIds.contains(listId) || isDeletionLocked
     
-    var isEditing by remember { mutableStateOf(false) }
-    var editedTitle by remember { mutableStateOf(title) }
+    var isEditing by remember(listId) { mutableStateOf(false) }
+    var editedTitle by remember(listId) { mutableStateOf(title) }
     val keyboardController = LocalSoftwareKeyboardController.current
     
     LaunchedEffect(listId, isBeingDeleted) {
         Log.d("SwipeToDeleteListItem", "Листа $listId, наслов: $title, статус брисања: $isBeingDeleted")
     }
     
-    var show by remember { mutableStateOf(true) }
-    var offsetX by remember { mutableFloatStateOf(0f) }
-    var confirmDelete by remember { mutableStateOf(false) }
-    var isDeleted by remember { mutableStateOf(false) }
+    var show by remember(listId) { mutableStateOf(true) }
+    var offsetX by remember(listId) { mutableFloatStateOf(0f) }
+    var confirmDelete by remember(listId) { mutableStateOf(false) }
+    var isDeleted by remember(listId) { mutableStateOf(false) }
     val view = LocalView.current
     var isCheckboxClicked by remember { mutableStateOf(false) }
     var localCompletedState by remember { mutableStateOf(isCompleted) }
@@ -600,6 +594,22 @@ fun SwipeToDeleteListItem(
                             }),
                             modifier = Modifier.weight(1f)
                         )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        IconButton(
+                            enabled = !isDeletionLocked && !isDeleted && !confirmDelete,
+                            onClick = {
+                                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                                isEditing = false
+                                keyboardController?.hide()
+                                confirmDelete = true
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Обриши листу",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
                     } else {
                         val textStyle = if (localCompletedState) {
                             MaterialTheme.typography.titleMedium.copy(
@@ -621,6 +631,7 @@ fun SwipeToDeleteListItem(
                                         onLongPress = {
                                             if (!isDeletionLocked && !isDeleted && !confirmDelete) {
                                                 view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                                editedTitle = title
                                                 isEditing = true
                                             }
                                         }
