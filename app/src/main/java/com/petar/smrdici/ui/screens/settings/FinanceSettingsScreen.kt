@@ -1,5 +1,6 @@
 package com.petar.smrdici.ui.screens.settings
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
@@ -30,7 +32,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -65,9 +67,7 @@ import com.petar.smrdici.ui.auth.AuthViewModel
 import com.petar.smrdici.ui.components.AppHeader
 import com.petar.smrdici.ui.navigation.Screen
 import kotlinx.coroutines.launch
-import androidx.compose.material.icons.filled.Delete
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FinanceSettingsScreen(
     navController: NavController,
@@ -80,42 +80,43 @@ fun FinanceSettingsScreen(
         // Ништа не радимо, само спречавамо непотребно учитавање
         onDispose { }
     }
-    
+
     val authState by authViewModel.authState.collectAsState()
     val user = if (authState is AuthState.Authenticated) {
         (authState as AuthState.Authenticated).user
     } else null
-    
+
     // Стање за снекбар
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
-    
+
     // Функција за приказивање снекбара
     fun showSnackbar(message: String) {
         coroutineScope.launch {
             snackbarHostState.showSnackbar(message)
         }
     }
-    
+
     // Стање за дијалоге
     var showCurrencyDialog by remember { mutableStateOf(false) }
     var showPeriodDialog by remember { mutableStateOf(false) }
     var showCustomPeriodDialog by remember { mutableStateOf(false) }
-    
+
     // Добијамо вредности из ViewModel-а
     val currency by financeSettingsViewModel.currency.collectAsState()
     val period by financeSettingsViewModel.period.collectAsState()
     val customPeriodStartDay by financeSettingsViewModel.customPeriodStartDay.collectAsState()
     val accounts by accountViewModel.accounts.collectAsState()
-    
+
     // Стање за падајуће меније
     var currencyExpanded by remember { mutableStateOf(false) }
     var periodExpanded by remember { mutableStateOf(false) }
-    
+    var customDayExpanded by remember { mutableStateOf(false) }
+
     LaunchedEffect(Unit) {
         accountViewModel.refreshAccounts()
     }
-    
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
@@ -157,9 +158,9 @@ fun FinanceSettingsScreen(
                             text = "Валута",
                             style = MaterialTheme.typography.titleMedium
                         )
-                        
+
                         Spacer(modifier = Modifier.height(8.dp))
-                        
+
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -172,13 +173,13 @@ fun FinanceSettingsScreen(
                                 style = MaterialTheme.typography.bodyLarge,
                                 modifier = Modifier.weight(1f)
                             )
-                            
+
                             Icon(
                                 imageVector = Icons.Default.ArrowDropDown,
                                 contentDescription = "Промени валуту"
                             )
                         }
-                        
+
                         DropdownMenu(
                             expanded = currencyExpanded,
                             onDismissRequest = { currencyExpanded = false }
@@ -196,9 +197,9 @@ fun FinanceSettingsScreen(
                         }
                     }
                 }
-                
+
                 Spacer(modifier = Modifier.height(16.dp))
-                
+
                 // Картица за период
                 Card(
                     modifier = Modifier
@@ -215,179 +216,197 @@ fun FinanceSettingsScreen(
                             text = "Период прегледа",
                             style = MaterialTheme.typography.titleMedium
                         )
-                        
+
                         Spacer(modifier = Modifier.height(8.dp))
-                        
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { periodExpanded = true }
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = period.value,
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier.weight(1f)
-                            )
-                            
-                            Icon(
-                                imageVector = Icons.Default.ArrowDropDown,
-                                contentDescription = "Промени период"
-                            )
-                        }
-                        
-                        DropdownMenu(
-                            expanded = periodExpanded,
-                            onDismissRequest = { periodExpanded = false }
-                        ) {
-                            Period.entries.forEach { periodOption ->
-                                DropdownMenuItem(
-                                    text = { Text(periodOption.value) },
-                                    onClick = {
-                                        financeSettingsViewModel.setPeriod(periodOption)
-                                        periodExpanded = false
-                                        showSnackbar("Период промењен на ${periodOption.value}")
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-                
-                // Ако је изабран прилагођени период, приказујемо додатне опције
-                if (period == Period.CUSTOM) {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp)
-                        ) {
-                            Text(
-                                text = "Дан почетка периода",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            
-                            Spacer(modifier = Modifier.height(16.dp))
-                            
-                            Text(
-                                text = "Изаберите дан у месецу када почиње ваш буџетски период:",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            
-                            Spacer(modifier = Modifier.height(8.dp))
-                            
-                            Text(
-                                text = "Приказ трансакција биће од изабраног дана једног месеца до дан пре тог датума следећег месеца. На пример, ако изаберете 15, период ће бити од 15. у месецу до 14. следећег месеца.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            
-                            Spacer(modifier = Modifier.height(16.dp))
-                            
+
+                        Box {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { periodExpanded = true }
+                                    .padding(vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                IconButton(
-                                    onClick = {
-                                        if (customPeriodStartDay > 1) {
-                                            financeSettingsViewModel.setCustomPeriodStartDay(customPeriodStartDay - 1)
+                                Text(
+                                    text = period.value,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier.weight(1f)
+                                )
+
+                                Icon(
+                                    imageVector = Icons.Default.ArrowDropDown,
+                                    contentDescription = "Промени период"
+                                )
+                            }
+
+                            DropdownMenu(
+                                expanded = periodExpanded,
+                                onDismissRequest = { periodExpanded = false }
+                            ) {
+                                Period.entries.forEach { periodOption ->
+                                    DropdownMenuItem(
+                                        text = { Text(periodOption.value) },
+                                        onClick = {
+                                            financeSettingsViewModel.setPeriod(periodOption)
+                                            periodExpanded = false
+                                            showSnackbar("Период промењен на ${periodOption.value}")
                                         }
-                                    }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Remove,
-                                        contentDescription = "Смањи",
-                                        tint = MaterialTheme.colorScheme.primary
                                     )
                                 }
-                                
-                                Box(
+                            }
+                        }
+
+                        // Ако је изабран прилагођени период, приказујемо склопиви селектор унутар исте картице
+                        if (period == Period.CUSTOM) {
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+
+                            // Кликабилни ред (dropdown header)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { customDayExpanded = !customDayExpanded }
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Дан почетка периода",
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                    val endDay = if (customPeriodStartDay == 1) {
+                                        "последњег дана у месецу"
+                                    } else {
+                                        "${customPeriodStartDay - 1}. дана следећег месеца"
+                                    }
+                                    Text(
+                                        text = "Од $customPeriodStartDay. дана до $endDay",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+
+                                Text(
+                                    text = "$customPeriodStartDay.",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(end = 4.dp)
+                                )
+
+                                Icon(
+                                    imageVector = Icons.Default.ArrowDropDown,
+                                    contentDescription = if (customDayExpanded) "Сакриј" else "Прикажи",
+                                    modifier = Modifier.rotate(if (customDayExpanded) 180f else 0f)
+                                )
+                            }
+
+                            // Оригинални селектор који се глатко отвара/затвара
+                            AnimatedVisibility(visible = customDayExpanded) {
+                                Column(
                                     modifier = Modifier
-                                        .padding(horizontal = 16.dp)
-                                        .size(48.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primaryContainer),
-                                    contentAlignment = Alignment.Center
+                                        .fillMaxWidth()
+                                        .padding(top = 12.dp)
                                 ) {
                                     Text(
-                                        text = "$customPeriodStartDay",
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        text = "Изаберите дан у месецу када почиње ваш буџетски период:",
+                                        style = MaterialTheme.typography.bodyMedium
                                     )
-                                }
-                                
-                                IconButton(
-                                    onClick = {
-                                        if (customPeriodStartDay < 28) {
-                                            financeSettingsViewModel.setCustomPeriodStartDay(customPeriodStartDay + 1)
+
+                                    Spacer(modifier = Modifier.height(16.dp))
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        IconButton(
+                                            onClick = {
+                                                if (customPeriodStartDay > 1) {
+                                                    financeSettingsViewModel.setCustomPeriodStartDay(customPeriodStartDay - 1)
+                                                }
+                                            }
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Remove,
+                                                contentDescription = "Смањи",
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(horizontal = 16.dp)
+                                                .size(48.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primaryContainer),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "$customPeriodStartDay",
+                                                style = MaterialTheme.typography.titleLarge,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        }
+
+                                        IconButton(
+                                            onClick = {
+                                                if (customPeriodStartDay < 28) {
+                                                    financeSettingsViewModel.setCustomPeriodStartDay(customPeriodStartDay + 1)
+                                                }
+                                            }
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Add,
+                                                contentDescription = "Повећај",
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
                                         }
                                     }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Add,
-                                        contentDescription = "Повећај",
-                                        tint = MaterialTheme.colorScheme.primary
+
+                                    Spacer(modifier = Modifier.height(8.dp))
+
+                                    // Додајемо брзе изборе за уобичајене дане
+                                    Text(
+                                        text = "Брзи избор:",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.padding(vertical = 8.dp)
                                     )
-                                }
-                            }
-                            
-                            Spacer(modifier = Modifier.height(8.dp))
-                            
-                            // Додајемо брзе изборе за уобичајене дане
-                            Text(
-                                text = "Брзи избор:",
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(vertical = 8.dp)
-                            )
-                            
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceEvenly
-                            ) {
-                                for (day in listOf(1, 5, 10, 15, 20, 25)) {
-                                    QuickDateButton(
-                                        day = day,
-                                        selectedDay = customPeriodStartDay,
-                                        onClick = {
-                                            financeSettingsViewModel.setCustomPeriodStartDay(day)
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceEvenly
+                                    ) {
+                                        for (day in listOf(1, 5, 10, 15, 20, 25)) {
+                                            QuickDateButton(
+                                                day = day,
+                                                selectedDay = customPeriodStartDay,
+                                                onClick = {
+                                                    financeSettingsViewModel.setCustomPeriodStartDay(day)
+                                                }
+                                            )
                                         }
-                                    )
+                                    }
                                 }
                             }
-                            
-                            Spacer(modifier = Modifier.height(16.dp))
-                            
-                            Text(
-                                text = "Тренутни период: од ${customPeriodStartDay}. дана овог месеца до ${customPeriodStartDay - 1}. дана следећег месеца.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
                         }
                     }
                 }
-                
+
                 Spacer(modifier = Modifier.height(16.dp))
-                
+
                 // Додајемо картицу за категорије
                 SettingsCategoriesCard(
-                    onIncomeClick = { 
+                    onIncomeClick = {
                         navController.navigate("income_categories")
                     },
-                    onExpenseClick = { 
+                    onExpenseClick = {
                         navController.navigate("expense_categories")
                     }
                 )
-                
+
                 Spacer(modifier = Modifier.height(16.dp))
-                
+
                 // Картица за управљање рачунима
                 Card(
                     modifier = Modifier
@@ -406,7 +425,7 @@ fun FinanceSettingsScreen(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(bottom = 16.dp)
                         )
-                        
+
                         // Приказујемо листу рачуна
                         if (accounts.isEmpty()) {
                             Text(
@@ -419,13 +438,13 @@ fun FinanceSettingsScreen(
                             accounts.forEach { account ->
                                 // Додајте логовање
                                 logAccountDetails(account)
-                                
+
                                 AccountItem(
                                     account = account,
                                     onClick = {
                                         // Додајте логовање
                                         android.util.Log.d("BudgetSettings", "Navigating to edit account: ${account.id}")
-                                        
+
                                         if (account.id.isNotEmpty()) {
                                             navController.navigate("edit_account/${account.id}")
                                         } else {
@@ -454,7 +473,7 @@ fun FinanceSettingsScreen(
                                         }
                                     }
                                 )
-                                
+
                                 if (account != accounts.last()) {
                                     HorizontalDivider(
                                         modifier = Modifier.padding(vertical = 8.dp)
@@ -462,7 +481,7 @@ fun FinanceSettingsScreen(
                                 }
                             }
                         }
-                        
+
                         // Дугме за додавање новог рачуна
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -486,12 +505,12 @@ fun FinanceSettingsScreen(
                     }
                 }
             }
-            
+
             // Додајемо простор на крају
             Spacer(modifier = Modifier.height(16.dp))
         }
     }
-    
+
     // Дијалог за избор валуте
     if (showCurrencyDialog) {
         AlertDialog(
@@ -516,7 +535,7 @@ fun FinanceSettingsScreen(
                                 style = MaterialTheme.typography.bodyLarge,
                                 modifier = Modifier.weight(1f)
                             )
-                            
+
                             if (currencyOption == currency) {
                                 Icon(
                                     imageVector = Icons.Default.Check,
@@ -535,7 +554,7 @@ fun FinanceSettingsScreen(
             }
         )
     }
-    
+
     // Дијалог за избор периода
     if (showPeriodDialog) {
         AlertDialog(
@@ -560,7 +579,7 @@ fun FinanceSettingsScreen(
                                 style = MaterialTheme.typography.bodyLarge,
                                 modifier = Modifier.weight(1f)
                             )
-                            
+
                             if (periodOption == period) {
                                 Icon(
                                     imageVector = Icons.Default.Check,
@@ -579,7 +598,7 @@ fun FinanceSettingsScreen(
             }
         )
     }
-    
+
     // Дијалог за избор датума почетка прилагођеног периода
     if (showCustomPeriodDialog) {
         AlertDialog(
@@ -594,9 +613,9 @@ fun FinanceSettingsScreen(
                         text = "Изаберите дан у месецу када почиње ваш буџетски период:",
                         style = MaterialTheme.typography.bodyMedium
                     )
-                    
+
                     Spacer(modifier = Modifier.height(16.dp))
-                    
+
                     // Брзи избор популарних датума
                     Row(
                         modifier = Modifier
@@ -604,28 +623,28 @@ fun FinanceSettingsScreen(
                             .padding(vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
-                        QuickDateButton(1, customPeriodStartDay) { 
-                            financeSettingsViewModel.setCustomPeriodStartDay(1) 
+                        QuickDateButton(1, customPeriodStartDay) {
+                            financeSettingsViewModel.setCustomPeriodStartDay(1)
                         }
-                        QuickDateButton(5, customPeriodStartDay) { 
-                            financeSettingsViewModel.setCustomPeriodStartDay(5) 
+                        QuickDateButton(5, customPeriodStartDay) {
+                            financeSettingsViewModel.setCustomPeriodStartDay(5)
                         }
-                        QuickDateButton(10, customPeriodStartDay) { 
-                            financeSettingsViewModel.setCustomPeriodStartDay(10) 
+                        QuickDateButton(10, customPeriodStartDay) {
+                            financeSettingsViewModel.setCustomPeriodStartDay(10)
                         }
-                        QuickDateButton(15, customPeriodStartDay) { 
-                            financeSettingsViewModel.setCustomPeriodStartDay(15) 
+                        QuickDateButton(15, customPeriodStartDay) {
+                            financeSettingsViewModel.setCustomPeriodStartDay(15)
                         }
-                        QuickDateButton(20, customPeriodStartDay) { 
-                            financeSettingsViewModel.setCustomPeriodStartDay(20) 
+                        QuickDateButton(20, customPeriodStartDay) {
+                            financeSettingsViewModel.setCustomPeriodStartDay(20)
                         }
-                        QuickDateButton(25, customPeriodStartDay) { 
-                            financeSettingsViewModel.setCustomPeriodStartDay(25) 
+                        QuickDateButton(25, customPeriodStartDay) {
+                            financeSettingsViewModel.setCustomPeriodStartDay(25)
                         }
                     }
-                    
+
                     Spacer(modifier = Modifier.height(24.dp))
-                    
+
                     // Ручни избор датума
                     Row(
                         modifier = Modifier
@@ -648,13 +667,13 @@ fun FinanceSettingsScreen(
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
-                        
+
                         Text(
                             text = "$customPeriodStartDay",
                             style = MaterialTheme.typography.headlineMedium,
                             modifier = Modifier.padding(horizontal = 24.dp)
                         )
-                        
+
                         IconButton(
                             onClick = {
                                 if (customPeriodStartDay < 28) {
@@ -674,7 +693,7 @@ fun FinanceSettingsScreen(
             },
             confirmButton = {
                 TextButton(
-                    onClick = { 
+                    onClick = {
                         showCustomPeriodDialog = false
                         showSnackbar("Датум почетка периода промењен на ${customPeriodStartDay}. у месецу")
                     }
@@ -698,9 +717,9 @@ fun QuickDateButton(day: Int, selectedDay: Int, onClick: () -> Unit) {
             .size(40.dp)
             .clickable(onClick = onClick),
         shape = CircleShape,
-        color = if (day == selectedDay) 
-            MaterialTheme.colorScheme.primary 
-        else 
+        color = if (day == selectedDay)
+            MaterialTheme.colorScheme.primary
+        else
             MaterialTheme.colorScheme.surfaceVariant
     ) {
         Box(
@@ -708,9 +727,9 @@ fun QuickDateButton(day: Int, selectedDay: Int, onClick: () -> Unit) {
         ) {
             Text(
                 text = "$day",
-                color = if (day == selectedDay) 
-                    MaterialTheme.colorScheme.onPrimary 
-                else 
+                color = if (day == selectedDay)
+                    MaterialTheme.colorScheme.onPrimary
+                else
                     MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -726,7 +745,7 @@ private fun AccountItem(
 ) {
     // Додајте логовање
     android.util.Log.d("AccountItem", "Account ID: ${account.id}")
-    
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -740,9 +759,9 @@ private fun AccountItem(
                 .size(32.dp)
                 .background(Color(account.color), CircleShape)
         )
-        
+
         Spacer(modifier = Modifier.width(16.dp))
-        
+
         Column(modifier = Modifier.weight(1f)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically
@@ -751,10 +770,10 @@ private fun AccountItem(
                     text = account.name,
                     style = MaterialTheme.typography.bodyLarge
                 )
-                
+
                 if (account.isDefault) {
                     Spacer(modifier = Modifier.width(8.dp))
-                    
+
                     Surface(
                         shape = RoundedCornerShape(4.dp),
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
@@ -769,7 +788,7 @@ private fun AccountItem(
                     }
                 }
             }
-            
+
             Text(
                 text = "${account.balance} ${account.currency}",
                 style = MaterialTheme.typography.bodyMedium,
@@ -780,7 +799,7 @@ private fun AccountItem(
                 }
             )
         }
-        
+
         // Ако рачун није подразумевани, приказујемо дугме за постављање као подразумевани
         if (!account.isDefault) {
             IconButton(onClick = onSetDefault) {
@@ -834,17 +853,17 @@ private fun SettingsCategoriesCard(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
-            
+
             Spacer(modifier = Modifier.height(8.dp))
-            
+
             Text(
                 text = "Управљајте категоријама прихода и расхода",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            
+
             Spacer(modifier = Modifier.height(16.dp))
-            
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
@@ -854,9 +873,9 @@ private fun SettingsCategoriesCard(
                 ) {
                     Text("Категорије расхода")
                 }
-                
+
                 Spacer(modifier = Modifier.width(8.dp))
-                
+
                 TextButton(
                     onClick = onIncomeClick
                 ) {
@@ -865,4 +884,4 @@ private fun SettingsCategoriesCard(
             }
         }
     }
-} 
+}

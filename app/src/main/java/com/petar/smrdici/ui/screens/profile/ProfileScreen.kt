@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import com.petar.smrdici.BuildConfig
 import com.petar.smrdici.ui.auth.AuthState
 import com.petar.smrdici.ui.auth.AuthViewModel
 import com.petar.smrdici.ui.components.LocalBottomBarPadding
@@ -65,6 +67,8 @@ import com.petar.smrdici.ui.screens.home.SyncStatus
 import com.petar.smrdici.ui.theme.ThemeMode
 import com.petar.smrdici.ui.theme.ThemeViewModel
 import com.petar.smrdici.ui.theme.ThemeViewModelFactory
+import com.petar.smrdici.update.AppUpdateManager
+import com.petar.smrdici.update.ManualUpdateCheckResult
 import com.petar.smrdici.utils.rememberWindowInfo
 import kotlinx.coroutines.launch
 
@@ -81,6 +85,8 @@ fun ProfileScreen(
 
     val context = LocalContext.current
     val windowInfo = rememberWindowInfo()
+    val appUpdateManager = remember { AppUpdateManager.getInstance(context) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
 
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -242,6 +248,40 @@ fun ProfileScreen(
                             title = "Подешавања обавештења",
                             onClick = {
                                 navController.navigate(Screen.NotificationSettings.route)
+                            }
+                        )
+
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+
+                        // Провера ажурирања апликације
+                        SettingsItem(
+                            icon = Icons.Default.SystemUpdate,
+                            title = "Провера ажурирања",
+                            subtitle = if (isCheckingUpdate) {
+                                "Провера у току..."
+                            } else {
+                                "Тренутна верзија: ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})"
+                            },
+                            isLoading = isCheckingUpdate,
+                            onClick = {
+                                coroutineScope.launch {
+                                    isCheckingUpdate = true
+                                    when (val result = appUpdateManager.checkForUpdateManually()) {
+                                        is ManualUpdateCheckResult.UpdateAvailable -> Unit
+                                        ManualUpdateCheckResult.UpToDate -> {
+                                            showSnackbar("Користите најновију верзију (${BuildConfig.VERSION_NAME})")
+                                        }
+                                        ManualUpdateCheckResult.Busy -> {
+                                            showSnackbar("Ажурирање је већ у току")
+                                        }
+                                        is ManualUpdateCheckResult.Error -> {
+                                            showSnackbar("Грешка при провери ажурирања: ${result.message}")
+                                        }
+                                    }
+                                    isCheckingUpdate = false
+                                }
                             }
                         )
                     }
