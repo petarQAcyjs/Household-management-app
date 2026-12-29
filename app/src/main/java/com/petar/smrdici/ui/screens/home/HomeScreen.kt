@@ -69,7 +69,9 @@ import com.petar.smrdici.R
 import com.petar.smrdici.data.model.Event
 import com.petar.smrdici.ui.auth.AuthState
 import com.petar.smrdici.ui.auth.AuthViewModel
+import com.petar.smrdici.ui.components.LocalBottomBarPadding
 import com.petar.smrdici.ui.components.PieChart
+import com.petar.smrdici.ui.components.LocalBottomBarPadding
 import com.petar.smrdici.ui.components.PieChartData
 import com.petar.smrdici.ui.navigation.Screen
 import kotlinx.coroutines.launch
@@ -133,9 +135,15 @@ fun HomeScreen(
         }
     }
 
-    Scaffold(
+    val bottomBarPadding = LocalBottomBarPadding.current
 
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+    Scaffold(
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = bottomBarPadding)
+            )
+        }
     ) { paddingValues ->
         Box(
             modifier = Modifier
@@ -231,7 +239,7 @@ fun HomeScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(bottomBarPadding + 16.dp))
                 }
             }
 

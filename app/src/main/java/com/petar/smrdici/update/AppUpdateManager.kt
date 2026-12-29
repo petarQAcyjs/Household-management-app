@@ -10,6 +10,7 @@ import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Source
 import com.petar.smrdici.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -41,6 +42,13 @@ sealed class UpdateUiState {
     data class NeedsInstallPermission(val info: AppUpdateInfo, val apkFile: File) : UpdateUiState()
     data class ReadyToInstall(val info: AppUpdateInfo, val apkFile: File) : UpdateUiState()
     data class Error(val info: AppUpdateInfo, val message: String) : UpdateUiState()
+}
+
+sealed class ManualUpdateCheckResult {
+    data class UpdateAvailable(val info: AppUpdateInfo) : ManualUpdateCheckResult()
+    data object UpToDate : ManualUpdateCheckResult()
+    data object Busy : ManualUpdateCheckResult()
+    data class Error(val message: String) : ManualUpdateCheckResult()
 }
 
 class AppUpdateManager private constructor(private val appContext: Context) {
@@ -99,6 +107,61 @@ class AppUpdateManager private constructor(private val appContext: Context) {
             } catch (e: Exception) {
                 Log.w(TAG, "Update check skipped or failed: ${e.message}")
             }
+        }
+    }
+
+    suspend fun checkForUpdateManually(): ManualUpdateCheckResult {
+        val currentState = _updateState.value
+        if (currentState is UpdateUiState.Downloading || currentState is UpdateUiState.NeedsInstallPermission) {
+            return ManualUpdateCheckResult.Busy
+        }
+        if (currentState is UpdateUiState.ReadyToInstall) {
+            return ManualUpdateCheckResult.UpdateAvailable(currentState.info)
+        }
+
+        hasCheckedThisSession = true
+        return try {
+            val snapshot = firestore.collection(COLLECTION_CONFIG)
+                .document(DOCUMENT_ANDROID)
+                .get(Source.SERVER)
+                .await()
+
+            if (!snapshot.exists()) {
+                return ManualUpdateCheckResult.UpToDate
+            }
+
+            val latestVersionCode = snapshot.getLong("latestVersionCode")
+                ?: return ManualUpdateCheckResult.UpToDate
+            val latestVersionName = snapshot.getString("latestVersionName")?.takeIf { it.isNotBlank() }
+                ?: latestVersionCode.toString()
+            val apkUrl = snapshot.getString("apkUrl")?.trim().orEmpty()
+            val releaseNotes = snapshot.getString("releaseNotes")?.trim().orEmpty()
+            val forceUpdate = snapshot.getBoolean("forceUpdate") ?: false
+
+            if (!apkUrl.startsWith("https://")) {
+                Log.w(TAG, "Ignoring non-HTTPS update URL: $apkUrl")
+                return ManualUpdateCheckResult.Error("Неисправан линк за преузимање ажурирања.")
+            }
+
+            val currentVersionCode = BuildConfig.VERSION_CODE.toLong()
+            if (latestVersionCode > currentVersionCode) {
+                val info = AppUpdateInfo(
+                    latestVersionCode = latestVersionCode,
+                    latestVersionName = latestVersionName,
+                    apkUrl = apkUrl,
+                    releaseNotes = releaseNotes,
+                    forceUpdate = forceUpdate
+                )
+                _updateState.value = UpdateUiState.Available(info)
+                ManualUpdateCheckResult.UpdateAvailable(info)
+            } else {
+                ManualUpdateCheckResult.UpToDate
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Manual update check failed: ${e.message}")
+            ManualUpdateCheckResult.Error(e.message ?: "Провера ажурирања није успела.")
         }
     }
 

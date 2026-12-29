@@ -58,7 +58,10 @@ data class BottomNavItem(
 )
 
 @Composable
-fun BottomNavBar(navController: NavController) {
+fun BottomNavBar(
+    navController: NavController,
+    modifier: Modifier = Modifier
+) {
     val items = remember {
         listOf(
             BottomNavItem(
@@ -93,10 +96,10 @@ fun BottomNavBar(navController: NavController) {
     val currentDestination = navBackStackEntry?.destination
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth(),

@@ -227,7 +227,12 @@ class ListsViewModel : ViewModel() {
                     val updatedLists = currentState.lists.filter { it.id != listId }
                     _uiState.value = ListsUiState.Success(updatedLists)
                 }
-                
+
+                // Clear selectedList if it's the one being deleted
+                if (_selectedList.value?.id == listId) {
+                    _selectedList.value = null
+                }
+
                 // Then delete from Firestore
                 firestore.collection("shopping_lists")
                     .document(listId)
@@ -235,13 +240,14 @@ class ListsViewModel : ViewModel() {
                     .addOnSuccessListener {
                         viewModelScope.launch {
                             Log.d("ListsViewModel", "Листа \"$listTitle\" (ID: $listId) је успешно обрисана из Firestore базе података")
-                            
+
                             // Уклањамо ID из сета листа које се бришу
                             _deletingListIds.value -= listId
-                            
-                            // Ажурирамо UI стање ако је потребно
-                            if (currentState is ListsUiState.Success) {
-                                val updatedLists = currentState.lists.filter { it.id != listId }
+
+                            // Ажурирамо тренутно UI стање ако је потребно (без преписивања новијег стања старим)
+                            val latestState = _uiState.value
+                            if (latestState is ListsUiState.Success) {
+                                val updatedLists = latestState.lists.filter { it.id != listId }
                                 _uiState.value = ListsUiState.Success(updatedLists)
                             }
                         }
@@ -249,23 +255,22 @@ class ListsViewModel : ViewModel() {
                     .addOnFailureListener { e ->
                         viewModelScope.launch {
                             Log.e("ListsViewModel", "Грешка при брисању листе \"$listTitle\" (ID: $listId) из Firestore базе података: ${e.message}")
-                            
+
                             // Уклањамо ID из сета листа које се бришу
                             _deletingListIds.value -= listId
-                            
+
                             // Враћамо претходно стање у случају грешке
                             if (currentState is ListsUiState.Success) {
                                 _uiState.value = currentState
+                            } else {
+                                _uiState.value = ListsUiState.Error(e.message ?: "Грешка при брисању листе")
                             }
-                            
-                            // Постављамо стање грешке без бацања изузетка
-                            _uiState.value = ListsUiState.Error(e.message ?: "Грешка при брисању листе")
                         }
                     }
             } catch (e: Exception) {
                 // Уклањамо ID из сета листа које се бришу
                 _deletingListIds.value -= listId
-                
+
                 Log.e("ListsViewModel", "Општа грешка при брисању листе $listId", e)
                 _uiState.value = ListsUiState.Error(e.message ?: "Грешка при брисању листе")
             }

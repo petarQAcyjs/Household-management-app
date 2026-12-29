@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -78,6 +79,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
+import com.petar.smrdici.ui.components.LocalBottomBarPadding
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -222,6 +224,8 @@ fun CalendarScreen(
         }
     }
 
+    val bottomBarPadding = LocalBottomBarPadding.current
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -235,6 +239,7 @@ fun CalendarScreen(
                         calendarViewModel.resetEventForm()
                         showAddEventDialog = true
                     },
+                    modifier = Modifier.padding(bottom = bottomBarPadding),
                     shape = CircleShape
                 ) {
                     Icon(Icons.Default.Add, "Додај догађај")
@@ -659,12 +664,14 @@ fun EventsList(
 
         Spacer(modifier = Modifier.height(8.dp))
 
+        val bottomBarPadding = LocalBottomBarPadding.current
+
         // --- LISTA DOGAĐAJA ---
         if (events.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(16.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = bottomBarPadding + 16.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Column(
@@ -691,6 +698,7 @@ fun EventsList(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = bottomBarPadding + 80.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(

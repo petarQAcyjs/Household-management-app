@@ -91,6 +91,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavController
 import com.petar.smrdici.data.model.CategoryIcons
+import com.petar.smrdici.ui.components.LocalBottomBarPadding
 import com.petar.smrdici.ui.components.StandardPullRefreshIndicator
 import com.petar.smrdici.ui.navigation.Screen
 import com.petar.smrdici.utils.LogUtils
@@ -161,6 +162,8 @@ fun FinanceScreen(
         )
     }
 
+    val bottomBarPadding = LocalBottomBarPadding.current
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -174,6 +177,7 @@ fun FinanceScreen(
                             onClick = {
                                 navController.navigate(Screen.AddIncome.route)
                             },
+                            modifier = Modifier.padding(bottom = bottomBarPadding),
                             containerColor = MaterialTheme.colorScheme.primary,
                             shape = CircleShape
                         ) {
@@ -185,6 +189,7 @@ fun FinanceScreen(
                     }
                     is TransactionType.Expense -> {
                         Column(
+                            modifier = Modifier.padding(bottom = bottomBarPadding),
                             horizontalAlignment = Alignment.End,
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
@@ -423,7 +428,12 @@ fun FinanceScreen(
 
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = screenHorizontalPadding, vertical = 8.dp)
+                        contentPadding = PaddingValues(
+                            start = screenHorizontalPadding,
+                            end = screenHorizontalPadding,
+                            top = 8.dp,
+                            bottom = bottomBarPadding + 80.dp
+                        )
                     ) {
                         item {
                             CombinedHeaderWithSort(
