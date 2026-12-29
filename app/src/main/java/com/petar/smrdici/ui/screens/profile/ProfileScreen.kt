@@ -58,6 +58,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.petar.smrdici.ui.auth.AuthState
 import com.petar.smrdici.ui.auth.AuthViewModel
+import com.petar.smrdici.ui.components.LocalBottomBarPadding
 import com.petar.smrdici.ui.navigation.Screen
 import com.petar.smrdici.ui.screens.home.HomeViewModel
 import com.petar.smrdici.ui.screens.home.SyncStatus
@@ -125,8 +126,15 @@ fun ProfileScreen(
     val screenPadding = if (windowInfo.isSmallWidth) 12.dp else 16.dp
     val spacingMedium = if (windowInfo.isSmallHeight) 12.dp else 24.dp
 
+    val bottomBarPadding = LocalBottomBarPadding.current
+
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = bottomBarPadding)
+            )
+        },
 
     ) { paddingValues ->
         if (user != null) {
@@ -267,12 +275,15 @@ fun ProfileScreen(
                         fontWeight = FontWeight.Bold
                     )
                 }
+
+                Spacer(modifier = Modifier.height(bottomBarPadding))
             }
         } else {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(paddingValues),
+                    .padding(paddingValues)
+                    .padding(bottom = bottomBarPadding),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {

@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -73,6 +74,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import com.petar.smrdici.ui.components.LocalBottomBarPadding
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -128,6 +130,8 @@ fun ListsScreen(
         }
     }
 
+    val bottomBarPadding = LocalBottomBarPadding.current
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -138,6 +142,7 @@ fun ListsScreen(
             floatingActionButton = {
                 FloatingActionButton(
                     onClick = { showAddListDialog = true },
+                    modifier = Modifier.padding(bottom = bottomBarPadding),
                     containerColor = MaterialTheme.colorScheme.primary,
                     shape = CircleShape
                 ) {
@@ -155,9 +160,13 @@ fun ListsScreen(
                     .padding(paddingValues)
             ) {
                 LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 16.dp,
+                        bottom = bottomBarPadding + 80.dp
+                    ),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     userScrollEnabled = !isDeletionInProgress
                 ) {
