@@ -28,7 +28,7 @@ fun SudokuGameScreen(
     var isNoteMode by remember { mutableStateOf(false) }
     val undoStack = remember { mutableStateListOf<SudokuUndoEntry>() }
 
-    // Učitavanje sačuvane partije ili generisanje nove
+    // Учитавање сачуване партије или генерисање нове
     LaunchedEffect(gameType) {
         val savedJson = gameStorage.getGameState(gameType).first()
         val restored = savedJson?.let { SudokuGameState.fromJson(it) }
@@ -126,14 +126,21 @@ fun SudokuGameScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            SudokuBoard(
-                state = state,
-                selectedCell = selectedCell,
-                onCellClick = { r, c -> selectedCell = r to c }
-            )
+            // Центрирана табла у слободном простору између врха и numpad-а
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                SudokuBoard(
+                    state = state,
+                    selectedCell = selectedCell,
+                    onCellClick = { r, c -> selectedCell = r to c }
+                )
+            }
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -146,7 +153,7 @@ fun SudokuGameScreen(
                     FilterChip(
                         selected = isNoteMode,
                         onClick = { isNoteMode = !isNoteMode },
-                        label = { Text(if (isNoteMode) "Beleške: UKLJUČENO" else "Beleške: Isključeno") }
+                        label = { Text(if (isNoteMode) "Белешке: УКЉУЧЕНО" else "Белешке: Искључено") }
                     )
                 }
 
