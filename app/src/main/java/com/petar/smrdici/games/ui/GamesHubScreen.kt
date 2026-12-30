@@ -4,16 +4,26 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.petar.smrdici.games.core.GameType
 import kotlinx.coroutines.delay
@@ -31,19 +41,19 @@ fun GamesHubScreen(
 
     LaunchedEffect(Unit) {
         isContentVisible = true
-        delay(350L.milliseconds) // štiti od slučajnog 11./12. klika pri otvaranju
+        delay(350L.milliseconds)
         isInputEnabled = true
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Igre") },
+                title = { Text("Игре") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Nazad"
+                            contentDescription = "Назад"
                         )
                     }
                 }
@@ -102,33 +112,206 @@ private fun GameCard(
     Card(
         onClick = onClick,
         enabled = enabled,
+        shape = RoundedCornerShape(20.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(1.1f),
+            .aspectRatio(0.95f),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant,
             disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant
         )
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+                .padding(14.dp)
         ) {
-            Text(
-                text = game.title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
             if (hasSavedState) {
-                Text(
-                    text = "Nastavi",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.align(Alignment.End)
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                    modifier = Modifier.align(Alignment.TopEnd)
+                ) {
+                    Text(
+                        text = "Настави",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                GameIconBadge(
+                    game = game,
+                    modifier = Modifier.size(76.dp)
                 )
+                Text(
+                    text = game.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GameIconBadge(
+    game: GameType,
+    modifier: Modifier = Modifier
+) {
+    val (topColor, bottomColor) = when (game.id.lowercase()) {
+        "sudoku" -> Color(0xFF4F72A3) to Color(0xFF354F78)
+        "killer_sudoku", "killersudoku" -> Color(0xFF6B995C) to Color(0xFF486B3D)
+        "mini_sudoku", "minisudoku" -> Color(0xFFA8648D) to Color(0xFF784363)
+        "takuzu" -> Color(0xFF4D8E91) to Color(0xFF336366)
+        "word_search", "wordsearch" -> Color(0xFF8368B3) to Color(0xFF5A4580)
+        "block_escape", "blockescape" -> Color(0xFFB36B59) to Color(0xFF80483A)
+        else -> Color(0xFF607D8B) to Color(0xFF455A64)
+    }
+
+    val accent = Color(0xFFF6B749)
+    val tileWhite = Color(0xFFF5F5F7)
+    val tileMuted = Color.White.copy(alpha = 0.28f)
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(22.dp))
+            .background(Brush.verticalGradient(listOf(topColor, bottomColor))),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(14.dp)
+        ) {
+            val w = size.width
+            val h = size.height
+            val gap = w * 0.08f
+            val r = CornerRadius(w * 0.12f, w * 0.12f)
+
+            when (game.id.lowercase()) {
+                "sudoku" -> {
+                    val cell = (w - gap * 2) / 3f
+                    for (row in 0..2) {
+                        for (col in 0..2) {
+                            val color = when {
+                                row == 1 && col == 1 -> accent
+                                (row + col) % 2 == 0 -> tileWhite
+                                else -> tileMuted
+                            }
+                            drawRoundRect(
+                                color = color,
+                                topLeft = Offset(col * (cell + gap), row * (cell + gap)),
+                                size = Size(cell, cell),
+                                cornerRadius = r
+                            )
+                        }
+                    }
+                }
+
+                "killer_sudoku", "killersudoku" -> {
+                    val cell = (w - gap * 2) / 3f
+                    // Gornji horizontalni kavez (amber)
+                    drawRoundRect(
+                        color = accent,
+                        topLeft = Offset(0f, 0f),
+                        size = Size(cell * 2 + gap, cell),
+                        cornerRadius = r
+                    )
+                    // Desni vertikalni kavez (white)
+                    drawRoundRect(
+                        color = tileWhite,
+                        topLeft = Offset((cell + gap) * 2, 0f),
+                        size = Size(cell, cell * 2 + gap),
+                        cornerRadius = r
+                    )
+                    // Levi vertikalni kavez (white)
+                    drawRoundRect(
+                        color = tileWhite,
+                        topLeft = Offset(0f, cell + gap),
+                        size = Size(cell, cell * 2 + gap),
+                        cornerRadius = r
+                    )
+                    // Sredina (muted)
+                    drawRoundRect(
+                        color = tileMuted,
+                        topLeft = Offset(cell + gap, cell + gap),
+                        size = Size(cell, cell),
+                        cornerRadius = r
+                    )
+                    // Donji horizontalni kavez (amber)
+                    drawRoundRect(
+                        color = accent,
+                        topLeft = Offset(cell + gap, (cell + gap) * 2),
+                        size = Size(cell * 2 + gap, cell),
+                        cornerRadius = r
+                    )
+                }
+
+                "mini_sudoku", "minisudoku" -> {
+                    val cell = (w - gap) / 2f
+                    drawRoundRect(tileWhite, Offset(0f, 0f), Size(cell, cell), r)
+                    drawRoundRect(accent, Offset(cell + gap, 0f), Size(cell, cell), r)
+                    drawRoundRect(tileMuted, Offset(0f, cell + gap), Size(cell, cell), r)
+                    drawRoundRect(tileWhite, Offset(cell + gap, cell + gap), Size(cell, cell), r)
+                }
+
+                "takuzu" -> {
+                    val rad = w * 0.19f
+                    val leftX = w * 0.27f
+                    val rightX = w * 0.73f
+                    val topY = h * 0.27f
+                    val botY = h * 0.73f
+                    drawCircle(accent, rad, Offset(leftX, topY))
+                    drawCircle(tileWhite, rad, Offset(rightX, topY))
+                    drawCircle(tileWhite, rad, Offset(leftX, botY))
+                    drawCircle(accent, rad, Offset(rightX, botY))
+                }
+
+                "word_search", "wordsearch" -> {
+                    val cell = (w - gap * 2) / 3f
+                    // Pozadinska 3x3 mreža
+                    for (row in 0..2) {
+                        for (col in 0..2) {
+                            drawRoundRect(
+                                color = if (row == col) accent else tileMuted,
+                                topLeft = Offset(col * (cell + gap), row * (cell + gap)),
+                                size = Size(cell, cell),
+                                cornerRadius = CornerRadius(cell * 0.3f, cell * 0.3f)
+                            )
+                        }
+                    }
+                    // Istaknuti gornji red (kao pronađena reč)
+                    drawRoundRect(
+                        color = tileWhite,
+                        topLeft = Offset(0f, cell + gap),
+                        size = Size(w, cell),
+                        cornerRadius = CornerRadius(cell * 0.5f, cell * 0.5f)
+                    )
+                }
+
+                "block_escape", "blockescape" -> {
+                    val cell = (w - gap * 2) / 3f
+                    // Gornji beli blok
+                    drawRoundRect(tileWhite, Offset(0f, 0f), Size(cell * 2 + gap, cell), r)
+                    // Desni vertikalni beli blok
+                    drawRoundRect(tileWhite, Offset((cell + gap) * 2, 0f), Size(cell, cell * 2 + gap), r)
+                    // Glavni amber blok (cilj)
+                    drawRoundRect(accent, Offset(0f, cell + gap), Size(cell * 1.6f, cell), r)
+                    // Donji beli blok
+                    drawRoundRect(tileWhite, Offset(cell + gap, (cell + gap) * 2), Size(cell * 2 + gap, cell), r)
+                }
+
+                else -> {
+                    drawCircle(tileWhite, w * 0.32f, Offset(w / 2f, h / 2f))
+                }
             }
         }
     }
