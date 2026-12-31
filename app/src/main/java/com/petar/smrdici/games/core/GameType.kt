@@ -34,7 +34,13 @@ enum class GameType(
         id = "block_escape",
         title = "Block Escape",
         description = "Oslobodi blok pomeranjem prepreka"
+    ),
+    COUPLE_QUIZ(
+    id = "couple_quiz",
+    title = "Љубавни квиз",
+    description = "Квиз за вас двоје са 30s тајмером"
     );
+
 
     companion object {
         fun fromId(id: String): GameType? = entries.find { it.id == id }

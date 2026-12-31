@@ -44,6 +44,9 @@ import com.petar.smrdici.ui.screens.settings.EditCategoryScreen
 import com.petar.smrdici.ui.screens.settings.ExpenseCategoriesScreen
 import com.petar.smrdici.ui.screens.settings.FinanceSettingsScreen
 import com.petar.smrdici.ui.screens.settings.IncomeCategoriesScreen
+import com.petar.smrdici.games.ui.quiz.QuizRoute
+import com.google.firebase.auth.FirebaseAuth
+import com.petar.smrdici.games.engine.quiz.QuizRepository
 
 @Composable
 fun NavGraph(
@@ -283,13 +286,46 @@ fun NavGraph(
 
         composable(route = "games_hub") {
             val savedIds by gameStorage.gamesWithSavedState.collectAsState(initial = emptySet())
+            val quizRepository = remember { QuizRepository() }
+            val activeQuizSession by quizRepository.observeActiveSession().collectAsState(initial = null)
+            val currentUid = remember { FirebaseAuth.getInstance().currentUser?.uid.orEmpty() }
+
+            val waitingForPartnerGameIds = remember(activeQuizSession, currentUid) {
+                val session = activeQuizSession
+                if (session == null || currentUid.isBlank()) {
+                    emptySet()
+                } else {
+                    val partnerJoinedInLobby = session.status == "WAITING_FOR_PARTNER" &&
+                            session.joinedUids.any { it != currentUid } &&
+                            currentUid !in session.joinedUids
+
+                    val myAnswersCount = session.answers[currentUid]?.size ?: 0
+                    val partnerAnswersCount = session.answers
+                        .filterKeys { it != currentUid }
+                        .values
+                        .maxOfOrNull { it.size } ?: 0
+
+                    val partnerAhead = session.status == "ANSWERING" &&
+                            session.questionIds.isNotEmpty() &&
+                            partnerAnswersCount >= session.questionIds.size &&
+                            myAnswersCount < session.questionIds.size
+
+                    if (partnerJoinedInLobby || partnerAhead) setOf(GameType.COUPLE_QUIZ.id) else emptySet()
+                }
+            }
+
             GamesHubScreen(
                 savedGameIds = savedIds,
+                waitingForPartnerGameIds = waitingForPartnerGameIds,
                 onBack = { navController.popBackStack() },
                 onGameClick = { game -> navController.navigate("game/${game.id}") }
             )
         }
-
+        composable(route = "game/couple_quiz") {
+            QuizRoute(
+                onBackToHub = { navController.popBackStack() }
+            )
+        }
         composable(route = "game/{gameId}") { backStackEntry ->
             val gameId = backStackEntry.arguments?.getString("gameId")
             val game = gameId?.let { GameType.fromId(it) } ?: return@composable
@@ -324,6 +360,9 @@ fun NavGraph(
                 GameType.BLOCK_ESCAPE -> BlockEscapeScreen(
                     gameStorage = gameStorage,
                     onBack = { navController.popBackStack() }
+                )
+                GameType.COUPLE_QUIZ -> QuizRoute(
+                    onBackToHub = { navController.popBackStack() }
                 )
             }
         }
